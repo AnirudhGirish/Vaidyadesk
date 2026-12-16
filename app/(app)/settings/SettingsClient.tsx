@@ -1,8 +1,9 @@
 'use client'
+import Link from 'next/link'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { X, Save, Building2, User, Shield, BellOff, Users2, PenTool, Upload, Palette, Sparkles } from 'lucide-react'
+import { X, Save, Building2, User, Shield, Users2, PenTool, Upload, Palette, Sparkles } from 'lucide-react'
 import { StaffManager } from './StaffManager'
 import { PRODUCT_NAME, APP_VERSION } from '@/lib/product'
 import { Button } from '@/components/ui/Button'
@@ -31,6 +32,7 @@ interface ClinicSettings {
     financial_year_start_month?: number
     invoice_footer?: string | null
     ai_enabled?: boolean
+    practice_type?: string
 }
 
 const TIMEZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Kathmandu', 'Asia/Dhaka', 'Asia/Colombo', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'UTC']
@@ -93,6 +95,7 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
     const [fyStart, setFyStart] = useState(String(settings?.financial_year_start_month ?? 4))
     const [invoiceFooter, setInvoiceFooter] = useState(settings?.invoice_footer ?? '')
     const [aiEnabled, setAiEnabled] = useState(Boolean(settings?.ai_enabled))
+    const [practiceType, setPracticeType] = useState<'general' | 'ayurveda' | 'dental'>(settings?.practice_type === 'ayurveda' || settings?.practice_type === 'dental' ? settings.practice_type : 'general')
 
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -132,6 +135,7 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
                     brand_accent_color: accentColor,
                     invoice_footer: invoiceFooter,
                     ai_enabled: aiEnabled,
+                    practice_type: practiceType,
                     doctor_qualification: doctorQualification,
                     doctor_registration: doctorRegistration,
                 }),
@@ -379,7 +383,7 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
                     <div className="grid grid-cols-2 gap-4">
                         <Input
                             label="Doctor Qualification"
-                            placeholder="e.g. BAMS, MD (Ayurveda)"
+                            placeholder="e.g. MBBS, MD (General Medicine)"
                             value={doctorQualification}
                             onChange={e => setDoctorQualification(e.target.value)}
                             disabled={!isDoctor}
@@ -427,7 +431,7 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
                             <p className="text-sm font-semibold">Branding</p>
                         </div>
                         <div className="flex flex-col gap-4">
-                            <Input label="Tagline" placeholder="e.g. Ayurveda & Wellness" value={tagline}
+                            <Input label="Tagline" placeholder="e.g. Family & Wellness Clinic" value={tagline}
                                 onChange={e => setTagline(e.target.value)} disabled={!isDoctor} hint="Shown under the clinic name" />
                             <Input label="Logo URL" placeholder="https://…/logo.png" value={logoUrl}
                                 onChange={e => setLogoUrl(e.target.value)} disabled={!isDoctor} hint="Square PNG or SVG, shown on screens and invoices" />
@@ -447,6 +451,20 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
                             <Input label="Invoice footer" placeholder="e.g. Goods once sold will not be taken back." value={invoiceFooter}
                                 onChange={e => setInvoiceFooter(e.target.value)} disabled={!isDoctor} />
                         </div>
+                    </div>
+
+                    {/* Practice type */}
+                    <div className="pt-3" style={{ borderTop: '1px solid var(--color-warm-200)' }}>
+                        <label className="text-sm font-semibold block mb-1" htmlFor="practice-type">Type of practice</label>
+                        <select id="practice-type" className="input-base" value={practiceType} disabled={!isDoctor}
+                            onChange={e => setPracticeType(e.target.value as 'general' | 'ayurveda' | 'dental')}>
+                            <option value="general">General practice</option>
+                            <option value="dental">Dental (adds tooth chart)</option>
+                            <option value="ayurveda">Ayurveda (adds prakriti, vikriti, nadi pariksha)</option>
+                        </select>
+                        <p className="text-xs mt-1" style={{ color: 'rgba(44,44,44,0.55)' }}>
+                            Switching never deletes data: fields for other practice types are just hidden.
+                        </p>
                     </div>
 
                     {/* AI */}
@@ -569,30 +587,16 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
 
             {/* Security */}
             <div className="card p-6">
-                <SectionHeader icon={Shield} title="Security" subtitle="Password and authentication are managed via your email provider" />
-                <div
-                    className="rounded-xl px-4 py-3 text-sm"
-                    style={{ background: 'var(--color-warm-50)', border: '1px solid var(--color-warm-200)', color: 'rgba(44,44,44,0.6)', fontFamily: 'var(--font-sans)' }}
-                >
-                    Sign-in is handled securely via magic link / OAuth. To change your password, use the &ldquo;Forgot password&rdquo; link on the login page.
-                </div>
-            </div>
-
-            {/* Notifications */}
-            <div className="card p-6">
-                <SectionHeader icon={BellOff} title="Notifications" subtitle="Email and push notifications" />
-                <div
-                    className="rounded-xl px-4 py-3 text-sm"
-                    style={{ background: 'var(--color-warm-50)', border: '1px solid var(--color-warm-200)', color: 'rgba(44,44,44,0.6)', fontFamily: 'var(--font-sans)' }}
-                >
-                    Notification preferences will be available in a future update.
-                </div>
+                <SectionHeader icon={Shield} title="Password & sign-in" subtitle="Change your password or set one up" />
+                <Link href="/account" className="btn-secondary inline-flex items-center gap-2 text-sm" style={{ textDecoration: 'none' }}>
+                    Open my account
+                </Link>
             </div>
 
             {/* Staff access (doctor only) */}
             {isDoctor && (
                 <div className="card p-6">
-                    <SectionHeader icon={Users2} title="Staff Access" subtitle="Approve sign-ins, invite staff and manage roles" />
+                    <SectionHeader icon={Users2} title="Staff Access" subtitle="Add staff, approve sign-ins, set passwords and roles" />
                     <StaffManager currentUserId={session.userId} />
                 </div>
             )}

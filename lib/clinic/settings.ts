@@ -8,7 +8,7 @@
 import { cache } from "react";
 import { createServiceClient } from "@/lib/supabase/server";
 import { DEFAULT_TIMEZONE, todayInTz } from "@/lib/utils/dates";
-import type { ClinicSettings } from "@/types/database";
+import type { ClinicSettings, PracticeType } from "@/types/database";
 
 export const DEFAULT_SETTINGS: ClinicSettings = {
   id: "",
@@ -32,6 +32,8 @@ export const DEFAULT_SETTINGS: ClinicSettings = {
   owner_email: null,
   ai_enabled: false,
   invoice_footer: null,
+  practice_type: "general",
+  setup_completed_at: null,
   updated_at: "",
   updated_by: null,
 };
@@ -78,6 +80,7 @@ export interface PublicBranding {
   logo_url: string | null;
   brand_primary_color: string;
   brand_accent_color: string;
+  practice_type: PracticeType;
 }
 
 export async function getPublicBranding(): Promise<PublicBranding> {
@@ -88,5 +91,6 @@ export async function getPublicBranding(): Promise<PublicBranding> {
     logo_url: s.logo_url,
     brand_primary_color: s.brand_primary_color,
     brand_accent_color: s.brand_accent_color,
+    practice_type: (["ayurveda", "dental"] as const).find((t) => t === s.practice_type) ?? "general",
   };
 }

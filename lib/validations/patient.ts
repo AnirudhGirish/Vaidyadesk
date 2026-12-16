@@ -56,6 +56,16 @@ export const clinicalProfileSchema = z.object({
   vikriti: z.array(z.string()).optional(),
   dosha_analysis: z.record(z.string(), z.unknown()).optional(),
   nadi_pariksha: z.string().optional(),
+  // FDI two-digit tooth numbers (11–48 permanent, 51–85 primary).
+  dental_chart: z
+    .record(
+      z.string().regex(/^[1-8][1-8]$/, "Unknown tooth number"),
+      z.object({
+        status: z.enum(["caries", "filled", "missing", "crown", "root_canal", "implant", "extraction_needed", "watch"]),
+        note: z.string().trim().max(200).optional(),
+      }),
+    )
+    .optional(),
   chronic_diseases: z.array(z.string()).optional(),
   known_allergies: z.array(z.string()).optional(),
   lifestyle_notes: z.string().optional(),

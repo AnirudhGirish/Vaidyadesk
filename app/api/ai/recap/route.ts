@@ -7,10 +7,13 @@ import { successResponse, errorResponse, ErrorCodes } from "@/lib/utils/response
 import { generate } from "@/lib/ai/gemini";
 import { requireAI, aiErrorResponse } from "@/lib/ai/guard";
 import { ageFromDob, redact } from "@/lib/ai/privacy";
+import { getClinicSettings } from "@/lib/clinic/settings";
+import { summariseChart } from "@/lib/clinic/dental";
+import type { DentalChart } from "@/types/database";
 
 const Body = z.object({ patient_id: z.string().uuid() });
 
-const SYSTEM = `You are a clinical assistant in an Ayurvedic clinic preparing a doctor for a consultation.
+const SYSTEM = `You are a clinical assistant preparing a doctor for a consultation.
 You receive a de-identified patient history. Summarise it for the treating doctor.
 Rules:
 - Use only facts present in the history. Never invent diagnoses, medicines, dates or results.
@@ -57,7 +60,7 @@ export async function POST(request: NextRequest) {
   const [patientRes, profileRes, visitsRes, rxRes, txRes] = await Promise.all([
     db.from("patients").select("full_name, date_of_birth, gender, blood_group").eq("id", patientId).maybeSingle(),
     db.from("patient_clinical_profiles")
-      .select("prakriti, vikriti, chronic_diseases, known_allergies, lifestyle_notes, diet_recommendations, nadi_pariksha")
+      .select("prakriti, vikriti, chronic_diseases, known_allergies, lifestyle_notes, diet_recommendations, nadi_pariksha, dental_chart")
       .eq("patient_id", patientId).maybeSingle(),
     db.from("visits")
       .select("id, visit_date, status, chief_complaint, current_symptoms, doctor_notes")
@@ -92,11 +95,17 @@ export async function POST(request: NextRequest) {
 
   const lines: string[] = [];
   lines.push(`Age: ${ageFromDob(patient.date_of_birth) ?? "unknown"}; Sex: ${patient.gender}${patient.blood_group ? `; Blood group: ${patient.blood_group}` : ""}`);
+  const practice = (await getClinicSettings()).practice_type;
+  const ayurveda = practice === "ayurveda";
   if (profile) {
-    lines.push(`Prakriti: ${list(profile.prakriti)}; Vikriti: ${list(profile.vikriti)}`);
+    if (ayurveda) lines.push(`Prakriti: ${list(profile.prakriti)}; Vikriti: ${list(profile.vikriti)}`);
     lines.push(`Chronic conditions: ${list(profile.chronic_diseases)}`);
     lines.push(`Known allergies: ${list(profile.known_allergies)}`);
-    if (profile.nadi_pariksha) lines.push(`Nadi pariksha: ${r(String(profile.nadi_pariksha))}`);
+    if (practice === "dental") {
+      const teeth = summariseChart(profile.dental_chart as DentalChart | null);
+      lines.push(`Dental chart (FDI): ${teeth.length ? teeth.map((t) => r(t)).join("; ") : "nothing charted"}`);
+    }
+    if (ayurveda && profile.nadi_pariksha) lines.push(`Nadi pariksha: ${r(String(profile.nadi_pariksha))}`);
     if (profile.lifestyle_notes) lines.push(`Lifestyle notes: ${r(String(profile.lifestyle_notes))}`);
   }
   for (const [i, v] of visits.entries()) {

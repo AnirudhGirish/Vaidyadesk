@@ -1,7 +1,7 @@
 import React from 'react'
 
 export function VaidyaLogo({ className = "w-6 h-6", style }: { className?: string; style?: React.CSSProperties }) {
-  // A premium vector logo combining the concepts of an Ayurvedic leaf, a lotus, and a heart
+  // A premium vector logo combining a leaf, a lotus and a heart
   return (
     <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} style={style}>
       <path

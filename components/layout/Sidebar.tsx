@@ -122,7 +122,7 @@ export function Sidebar({ role, fullName, email, clinicName, tagline, logoUrl }:
 
             {/* User */}
             <div className="p-3" style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                <div className="flex items-center gap-3 px-2 py-2 rounded-lg mb-2">
+                <Link href="/account" title="My account" className="flex items-center gap-3 px-2 py-2 rounded-lg mb-2 transition-colors hover:bg-white/5" style={{ textDecoration: 'none' }}>
                     <div
                         className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-xs font-semibold"
                         style={{ background: 'var(--color-gold-500)', color: 'white', fontFamily: 'var(--font-sans)' }}
@@ -144,7 +144,7 @@ export function Sidebar({ role, fullName, email, clinicName, tagline, logoUrl }:
                             {role === 'doctor' ? 'Doctor' : 'Front Desk'}
                         </span>
                     </div>
-                </div>
+                </Link>
                 <button
                     onClick={handleLogout}
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-all duration-200"

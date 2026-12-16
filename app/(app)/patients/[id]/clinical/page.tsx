@@ -5,6 +5,9 @@ import Link from 'next/link'
 import { ArrowLeft, Save, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
+import { useAyurveda, useDental } from '@/components/clinic/ClinicContext'
+import { ToothChart } from '@/components/clinic/ToothChart'
+import type { DentalChart } from '@/types/database'
 
 const PRAKRITI_OPTIONS = ['Vata', 'Pitta', 'Kapha', 'Vata-Pitta', 'Pitta-Kapha', 'Vata-Kapha', 'Tridosha']
 const COMMON_DISEASES = ['Diabetes', 'Hypertension', 'Asthma', 'Arthritis', 'Thyroid disorders', 'PCOD', 'Obesity', 'Anaemia']
@@ -95,6 +98,9 @@ export default function PatientClinicalPage({ params }: { params: Promise<{ id: 
     const [toast, setToast] = useState<string | null>(null)
 
     // Form state matching clinicalProfileSchema
+    const ayurveda = useAyurveda()
+    const dental = useDental()
+    const [dentalChart, setDentalChart] = useState<DentalChart>({})
     const [prakriti, setPrakriti] = useState<string[]>([])
     const [vikriti, setVikriti] = useState<string[]>([])
     const [nadiPariksha, setNadiPariksha] = useState('')
@@ -116,6 +122,7 @@ export default function PatientClinicalPage({ params }: { params: Promise<{ id: 
                 setPrakriti(d.prakriti ?? [])
                 setVikriti(d.vikriti ?? [])
                 setNadiPariksha(d.nadi_pariksha ?? '')
+                setDentalChart(d.dental_chart ?? {})
                 setChronicDiseases(d.chronic_diseases ?? [])
                 setKnownAllergies(d.known_allergies ?? [])
                 setLifestyleNotes(d.lifestyle_notes ?? '')
@@ -137,6 +144,7 @@ export default function PatientClinicalPage({ params }: { params: Promise<{ id: 
                 prakriti: prakriti.length ? prakriti : undefined,
                 vikriti: vikriti.length ? vikriti : undefined,
                 nadi_pariksha: nadiPariksha || undefined,
+                ...(dental ? { dental_chart: dentalChart } : {}),
                 chronic_diseases: chronicDiseases.length ? chronicDiseases : undefined,
                 known_allergies: knownAllergies.length ? knownAllergies : undefined,
                 lifestyle_notes: lifestyleNotes || undefined,
@@ -184,7 +192,19 @@ export default function PatientClinicalPage({ params }: { params: Promise<{ id: 
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5">
-                {/* Ayurvedic Constitution */}
+                {/* Dental chart: only for dental clinics */}
+                {dental && (
+                <div className="card p-6 space-y-4">
+                    <div>
+                        <h2 className="font-semibold text-sm uppercase tracking-widest" style={{ color: 'rgba(44,44,44,0.5)' }}>Dental Chart</h2>
+                        <p className="text-xs mt-1" style={{ color: 'rgba(44,44,44,0.5)' }}>Select a tooth (FDI numbering) to record its condition.</p>
+                    </div>
+                    <ToothChart value={dentalChart} onChange={setDentalChart} />
+                </div>
+                )}
+
+                {/* Ayurvedic constitution: only for clinics in Ayurveda mode */}
+                {ayurveda && (
                 <div className="card p-6 space-y-5">
                     <h2 className="font-semibold text-sm uppercase tracking-widest" style={{ color: 'rgba(44,44,44,0.5)' }}>Ayurvedic Constitution</h2>
                     <TagInput label="Prakriti (Constitution)" values={prakriti} options={PRAKRITI_OPTIONS} onChange={setPrakriti} />
@@ -209,6 +229,7 @@ export default function PatientClinicalPage({ params }: { params: Promise<{ id: 
                         </select>
                     </div>
                 </div>
+                )}
 
                 {/* Medical History */}
                 <div className="card p-6 space-y-5">

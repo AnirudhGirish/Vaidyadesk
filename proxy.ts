@@ -65,6 +65,20 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  // A fresh clone without Supabase settings: guide the operator to /setup
+  // instead of failing on every page.
+  const isSetupPath = path === "/setup" || path.startsWith("/api/setup");
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    if (isSetupPath || path === "/api/health") return NextResponse.next();
+    if (path.startsWith("/api/")) {
+      return NextResponse.json(
+        { success: false, error: { code: "NOT_CONFIGURED", message: "Supabase is not configured. Open /setup." } },
+        { status: 503 },
+      );
+    }
+    return NextResponse.redirect(new URL("/setup", request.url));
+  }
+
   let response = NextResponse.next({ request: { headers: request.headers } });
 
   const supabase = createServerClient(
@@ -103,6 +117,7 @@ export async function proxy(request: NextRequest) {
   // Define public paths that don't require authentication
   const isPublicPath =
     path === "/login" ||
+    isSetupPath ||
     path === "/auth/callback" ||
     path === "/auth/redirect" ||
     path.startsWith("/api/auth") ||

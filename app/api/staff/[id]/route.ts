@@ -7,6 +7,7 @@ import { successResponse, errorResponse, ErrorCodes } from "@/lib/utils/response
 import { dbErrorResponse } from "@/lib/utils/rpc";
 import { createAuditLog } from "@/lib/utils/audit";
 import type { Profile } from "@/types/database";
+import { passwordSchema } from "@/lib/auth/accounts";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -17,6 +18,8 @@ const UpdateStaffSchema = z
     role: z.enum(["doctor", "frontdesk"]).optional(),
     is_active: z.boolean().optional(),
     full_name: z.string().trim().min(1).max(100).optional(),
+    // Set a new password for the person (e.g. they forgot it). Never stored or logged here.
+    password: passwordSchema.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 
@@ -70,7 +73,15 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     }
   }
 
-  const update: Record<string, unknown> = { ...change };
+  const { password, ...profileChange } = change;
+  if (password) {
+    const { error: pwError } = await db.auth.admin.updateUserById(id, { password, email_confirm: true });
+    if (pwError) return errorResponse(ErrorCodes.VALIDATION_ERROR, pwError.message, 422);
+    await createAuditLog(auth, "profiles", id, "update", null, { password_reset_by: auth.userId });
+    if (Object.keys(profileChange).length === 0) return successResponse({ id, password_reset: true });
+  }
+
+  const update: Record<string, unknown> = { ...profileChange };
   if (change.is_active === true && !before.is_active) {
     update.approved_by = auth.userId;
     update.approved_at = new Date().toISOString();

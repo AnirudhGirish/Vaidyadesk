@@ -2,11 +2,11 @@
 import Link from 'next/link'
 import {
   Leaf, Users, Receipt, CalendarDays, BarChart3, Shield,
-  Stethoscope, ClipboardList, Mail, MapPin,
+  Stethoscope, ClipboardList,
   BookOpen, CheckCircle, ArrowRight, Zap, Heart, Clock
 } from 'lucide-react'
 import { VaidyaLogo } from '@/components/common/VaidyaLogo'
-import { PRODUCT_NAME, PRODUCT_VENDOR, SUPPORT_EMAIL } from '@/lib/product'
+import { PRODUCT_NAME, REPO_URL } from '@/lib/product'
 
 export default function MarketingHome() {
   return (
@@ -36,7 +36,7 @@ export default function MarketingHome() {
               >
                 {PRODUCT_NAME}
               </span>
-              <span className="text-xs ml-1.5" style={{ color: 'rgba(44,44,44,0.4)' }}>by SynkBuilds</span>
+              <span className="text-xs ml-1.5" style={{ color: 'rgba(44,44,44,0.4)' }}>open source</span>
             </div>
           </div>
           <div className="hidden md:flex items-center gap-6">
@@ -44,7 +44,7 @@ export default function MarketingHome() {
               { label: 'Features', href: '#features' },
               { label: 'Documentation', href: '#documentation' },
               { label: 'About', href: '#about' },
-              { label: 'Contact', href: '#contact' },
+              { label: 'Self-host', href: '#self-host' },
             ].map(({ label, href }) => (
               <a
                 key={href}
@@ -88,7 +88,7 @@ export default function MarketingHome() {
           >
             {/* <VaidyaLogo className="w-3.5 h-3.5" /> */}
             <Leaf className="w-3.5 h-3.5" />
-            Built for Ayurvedic &amp; integrative clinics
+            Open-source clinic management · General, dental &amp; Ayurveda
           </div>
           <h1
             className="font-semibold leading-tight mb-6"
@@ -99,19 +99,19 @@ export default function MarketingHome() {
               letterSpacing: '-0.03em',
             }}
           >
-            Patient Management<br />
+            Run your clinic<br />
             <span style={{ color: 'var(--color-gold-500)' }}>
-              Rooted in Tradition
+              without the paperwork
             </span>
           </h1>
           <p
             className="text-lg max-w-2xl mx-auto mb-10 leading-relaxed"
             style={{ color: 'rgba(44,44,44,0.6)' }}
           >
-            {PRODUCT_NAME} is a complete clinic management system for Ayurvedic and
-            integrative clinics — patient registration and Ayurvedic profiling, GST
-            billing, treatment session tracking, real-time queue management and an
-            AI assistant, all under your clinic&apos;s own name and brand.
+            {PRODUCT_NAME} is a free, open-source clinic management system: patient
+            records, live queue, prescriptions, GST billing, stock, treatment courses,
+            reports and an optional AI assistant, all under your clinic&apos;s own
+            name and brand. Set it up in minutes on your own Supabase project.
           </p>
           <div className="flex items-center justify-center gap-4 flex-wrap">
             <Link
@@ -120,16 +120,16 @@ export default function MarketingHome() {
               style={{ padding: '12px 28px', textDecoration: 'none', fontSize: '0.95rem' }}
             >
               <Stethoscope className="w-4 h-4" />
-              Doctor Portal
+              Sign in
             </Link>
-            <Link
-              href="/login"
+            <a
+              href="#self-host"
               className="btn-secondary flex items-center gap-2"
               style={{ padding: '12px 28px', textDecoration: 'none', fontSize: '0.95rem' }}
             >
               <ClipboardList className="w-4 h-4" />
-              Front Desk Portal
-            </Link>
+              Set up your clinic
+            </a>
           </div>
         </div>
 
@@ -188,7 +188,7 @@ export default function MarketingHome() {
               {
                 icon: Users,
                 title: 'Patient Management',
-                desc: 'Register patients with unique UHIDs, maintain Ayurvedic profiles including Prakriti, Vikriti, Nadi Pariksha, and chronic conditions.',
+                desc: 'Register patients with unique UHIDs, keep allergies, chronic conditions and history in one place, plus a tooth chart for dental clinics or prakriti and nadi for Ayurveda.',
                 accent: 'green',
               },
               {
@@ -293,7 +293,7 @@ export default function MarketingHome() {
               </h3>
               <ul className="space-y-2">
                 {[
-                  'Full patient & Ayurvedic profiles',
+                  'Full patient & clinical profiles',
                   'Consultation notes & prescriptions',
                   'Revenue reports & analytics',
                   'Catalogue & settings management',
@@ -383,7 +383,7 @@ export default function MarketingHome() {
                   {
                     step: '01',
                     title: 'Patient Registration',
-                    desc: 'Front desk registers patients with a automatically generated UHID (e.g., AYU-2026-00001). Full name, DOB, gender, phone, blood group, and emergency contact are recorded.',
+                    desc: 'Front desk registers patients with an automatically generated UHID (e.g., PT-2026-00001). Full name, DOB, gender, phone, blood group, and emergency contact are recorded.',
                   },
                   {
                     step: '02',
@@ -516,12 +516,13 @@ export default function MarketingHome() {
                 {PRODUCT_NAME}
               </h3>
               <p className="text-sm mb-6" style={{ color: 'var(--color-gold-500)', fontFamily: 'var(--font-sans)', fontWeight: 500 }}>
-                Patient Management System
+                Open-source Clinic Management
               </p>
               <p className="text-base leading-relaxed mb-6" style={{ color: 'rgba(44,44,44,0.65)' }}>
-                {PRODUCT_NAME} was built alongside a working Ayurvedic clinic and shaped by
-                its doctors and front-desk staff in daily use. Each clinic gets its own
-                private installation, database and branding.
+                {PRODUCT_NAME} was built alongside a working clinic and shaped by its
+                doctors and front-desk staff in daily use. Each clinic runs its own
+                private installation, database and branding, and the code is open for
+                anyone to read, run and improve.
               </p>
               <p className="text-sm leading-relaxed" style={{ color: 'rgba(44,44,44,0.5)' }}>
                 The system was built with modern technologies — Next.js, Supabase, and Tailwind CSS —
@@ -551,157 +552,44 @@ export default function MarketingHome() {
             </div>
           </div>
 
-          {/* ─── Who built it ─── */}
-          <div className="text-center mb-14">
-            <p className="text-xs uppercase tracking-widest mb-3" style={{ color: 'var(--color-gold-500)' }}>
-              The Team
-            </p>
-            <h2
-              className="text-4xl font-semibold mb-4"
-              style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)' }}
-            >
-              Who Built {PRODUCT_NAME}
-            </h2>
-          </div>
-
-          <div className="max-w-3xl mx-auto">
-            <div
-              className="rounded-2xl p-10 text-center"
-              style={{
-                background: 'white',
-                border: '1px solid var(--color-warm-200)',
-                boxShadow: 'var(--shadow-warm)',
-              }}
-            >
-              <div
-                className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-5 text-2xl font-semibold text-white"
-                style={{
-                  background: 'linear-gradient(135deg, var(--color-forest-700), var(--color-forest-500))',
-                  fontFamily: 'var(--font-display)',
-                }}
-              >
-                SB
-              </div>
-              <h3
-                className="text-2xl font-semibold mb-1"
-                style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)' }}
-              >
-                SynkBuilds
-              </h3>
-              <p className="text-sm mb-6" style={{ color: 'var(--color-gold-500)', fontFamily: 'var(--font-sans)', fontWeight: 500 }}>
-                Premium Software Development & Solutions Agency
-              </p>
-              <p className="text-base leading-relaxed mb-6" style={{ color: 'rgba(44,44,44,0.65)' }}>
-                {PRODUCT_NAME} was engineered by <strong>{PRODUCT_VENDOR}</strong>, a team of expert software architectures from diverse domains capable of building any software and IoT hardware. We specialize in developing premium, elegant-looking software backed by highly secure, non-breaking backends.
-              </p>
-              <p className="text-sm leading-relaxed" style={{ color: 'rgba(44,44,44,0.5)' }}>
-                From Mobile Apps (iOS & Android) and intricate system software to high-performance Web Applications and beautiful Landing Pages, SynkBuilds delivers production-grade solutions tailored to real-world needs.
-              </p>
-              <div
-                className="mt-8 pt-6 flex justify-center gap-8"
-                style={{ borderTop: '1px solid var(--color-warm-200)' }}
-              >
-                {[
-                  { label: 'Web & Mobile', value: 'Apps' },
-                  { label: 'Hardware', value: 'IoT' },
-                  { label: 'Secure', value: 'Systems' },
-                ].map(({ label, value }) => (
-                  <div key={label} className="text-center">
-                    <p
-                      className="text-2xl font-semibold"
-                      style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)' }}
-                    >
-                      {value}
-                    </p>
-                    <p className="text-xs mt-1" style={{ color: 'rgba(44,44,44,0.5)' }}>{label}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
         </div>
       </section>
 
-      {/* ─── Contact ─── */}
-      <section id="contact" className="py-20" style={{ background: 'white' }}>
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="text-center mb-14">
-            <p className="text-xs uppercase tracking-widest mb-3" style={{ color: 'var(--color-gold-500)' }}>
-              Contact
-            </p>
-            <h2
-              className="text-4xl font-semibold mb-4"
-              style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)' }}
-            >
-              Get in touch
+      {/* ─── Self-host ─── */}
+      <section id="self-host" className="py-20" style={{ background: 'white' }}>
+        <div className="max-w-4xl mx-auto px-6">
+          <div className="text-center mb-12">
+            <p className="text-xs uppercase tracking-widest mb-3" style={{ color: 'var(--color-gold-500)' }}>Self-host</p>
+            <h2 className="text-4xl font-semibold mb-4" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)' }}>
+              Your clinic, running in four steps
             </h2>
-            <p className="text-base" style={{ color: 'rgba(44,44,44,0.55)' }}>
-              For technical support or clinic inquiries, reach us through any of these channels.
+            <p className="text-base max-w-2xl mx-auto" style={{ color: 'rgba(44,44,44,0.6)' }}>
+              No vendor, no subscription. Your data lives in your own Supabase project.
             </p>
           </div>
-
-          <div className="grid md:grid-cols-2 gap-8 max-w-3xl mx-auto">
-            {/* Clinic Contact */}
-            <div
-              className="rounded-2xl p-8"
-              style={{ background: 'var(--color-warm-50)', border: '1px solid var(--color-warm-200)' }}
-            >
-              <div className="flex items-center gap-3 mb-6">
-                <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center"
-                  style={{ background: 'var(--color-forest-50)' }}
-                >
-                  <VaidyaLogo className="w-5 h-5" style={{ color: 'var(--color-forest-700)' }} />
+          <ol className="grid md:grid-cols-2 gap-4">
+            {[
+              { title: 'Get the code', text: 'Clone the repository and run npm install.' },
+              { title: 'Connect Supabase', text: 'Create a free Supabase project and paste its URL and keys into .env.local.' },
+              { title: 'Open the setup screen', text: 'Run the app. It walks you through creating the database with one copy-and-paste.' },
+              { title: 'Create the owner', text: 'Enter the clinic details and owner account. Add staff from Settings and start seeing patients.' },
+            ].map((step, i) => (
+              <li key={step.title} className="rounded-2xl p-6 flex gap-4" style={{ background: 'var(--color-warm-50)', border: '1px solid var(--color-warm-200)' }}>
+                <span className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-sm font-semibold text-white" style={{ background: 'var(--color-forest-700)' }}>{i + 1}</span>
+                <div>
+                  <p className="font-semibold mb-1" style={{ color: 'var(--color-charcoal)' }}>{step.title}</p>
+                  <p className="text-sm" style={{ color: 'rgba(44,44,44,0.6)' }}>{step.text}</p>
                 </div>
-                <h3 className="font-semibold" style={{ color: 'var(--color-forest-700)', fontFamily: 'var(--font-display)', fontSize: '1.1rem' }}>
-                  {PRODUCT_NAME} for your clinic
-                </h3>
-              </div>
-              <div className="space-y-4">
-                <div className="flex items-start gap-3">
-                  <MapPin className="w-4 h-4 mt-0.5 shrink-0" style={{ color: 'var(--color-gold-500)' }} />
-                  <p className="text-sm" style={{ color: 'rgba(44,44,44,0.65)' }}>
-                    Your own private installation with your clinic&apos;s name, logo,
-                    colours and invoice details. Set up in a day.
-                  </p>
-                </div>
-              </div>
+              </li>
+            ))}
+          </ol>
+          {REPO_URL && (
+            <div className="text-center mt-10">
+              <a href={REPO_URL} target="_blank" rel="noreferrer" className="btn-primary inline-flex items-center gap-2" style={{ textDecoration: 'none' }}>
+                View the code <ArrowRight className="w-4 h-4" />
+              </a>
             </div>
-
-            {/* Developer Contact */}
-            <div
-              className="rounded-2xl p-8"
-              style={{ background: 'var(--color-forest-700)', boxShadow: 'var(--shadow-warm-lg)' }}
-            >
-              <div className="flex items-center gap-3 mb-6">
-                <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center"
-                  style={{ background: 'rgba(184,146,42,0.25)' }}
-                >
-                  <Zap className="w-5 h-5" style={{ color: 'var(--color-gold-400)' }} />
-                </div>
-                <h3
-                  className="font-semibold text-white"
-                  style={{ fontFamily: 'var(--font-display)', fontSize: '1.1rem' }}
-                >
-                  Technical Support
-                </h3>
-              </div>
-              <div className="space-y-4">
-                {SUPPORT_EMAIL && (
-                  <div className="flex items-center gap-3">
-                    <Mail className="w-4 h-4 shrink-0" style={{ color: 'var(--color-gold-400)' }} />
-                    <a href={`mailto:${SUPPORT_EMAIL}`} className="text-sm" style={{ color: 'rgba(255,255,255,0.8)' }}>
-                      {SUPPORT_EMAIL}
-                    </a>
-                  </div>
-                )}
-                <p className="text-xs mt-4" style={{ color: 'rgba(255,255,255,0.4)' }}>
-                  For demos, pricing, onboarding and support.
-                </p>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </section>
 
@@ -727,7 +615,7 @@ export default function MarketingHome() {
           </div>
           <div className="flex flex-col md:flex-row items-center gap-4 md:gap-8">
             <p className="text-xs text-center" style={{ color: 'rgba(255,255,255,0.3)' }}>
-              © {new Date().getFullYear()} {PRODUCT_VENDOR}. All rights reserved.
+              © {new Date().getFullYear()} {PRODUCT_NAME} contributors · Open source under the MIT licence
             </p>
           </div>
           <div className="flex items-center gap-6">

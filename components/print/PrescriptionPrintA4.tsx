@@ -186,7 +186,7 @@ export function PrescriptionPrintA4({ prescription, clinic }: { prescription: Pr
                     )}
                     <p style={{ fontSize: '9pt', fontWeight: 700, margin: '3px 0 0', fontFamily: 'Arial, sans-serif' }}>Dr. {prescription.doctor.full_name}</p>
                     <p style={{ fontSize: '7.5pt', color: '#888', margin: 0, fontFamily: 'Arial, sans-serif' }}>
-                        {prescription.doctor.qualification ?? 'Ayurvedic Physician'}
+                        {prescription.doctor.qualification || 'Physician'}
                     </p>
                     {prescription.doctor.registration_number && (
                         <p style={{ fontSize: '7pt', color: '#aaa', margin: '1px 0 0', fontFamily: 'Courier, monospace' }}>

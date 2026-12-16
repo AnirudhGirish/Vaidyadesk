@@ -1,10 +1,12 @@
 'use client'
 import { Suspense, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { createBrowserClient } from '@supabase/ssr'
-import { Stethoscope, ClipboardList, AlertCircle, Clock, ArrowLeft } from 'lucide-react'
-import { BrandMark } from '@/components/common/BrandMark'
 import Link from 'next/link'
+import { AlertCircle, Clock, ArrowLeft, Mail, Lock, MailCheck } from 'lucide-react'
+import { BrandMark } from '@/components/common/BrandMark'
+import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
+import { createBrowserSupabase } from '@/lib/supabase/browser'
 
 export interface LoginBranding {
   clinicName: string
@@ -12,6 +14,14 @@ export interface LoginBranding {
   logoUrl: string | null
   productName: string
   showHomeLink: boolean
+  googleEnabled: boolean
+}
+
+const ERROR_MESSAGES: Record<string, { icon: typeof AlertCircle; msg: string; type: 'error' | 'warning' }> = {
+  auth_failed: { icon: AlertCircle, msg: 'Sign-in did not complete. Please try again.', type: 'error' },
+  link_expired: { icon: AlertCircle, msg: 'That link has expired or was already used. Request a new one.', type: 'error' },
+  profile_failed: { icon: AlertCircle, msg: 'Your account was found but could not be loaded. Try again in a minute.', type: 'error' },
+  pending: { icon: Clock, msg: 'Your account is waiting for approval. Ask the clinic owner to approve you in Settings → Staff, then sign in again.', type: 'warning' },
 }
 
 export default function LoginClient(props: LoginBranding) {
@@ -22,42 +32,71 @@ export default function LoginClient(props: LoginBranding) {
   )
 }
 
-function LoginContent({ clinicName, tagline, logoUrl, productName, showHomeLink }: LoginBranding) {
+function LoginContent({ clinicName, tagline, logoUrl, productName, showHomeLink, googleEnabled }: LoginBranding) {
   const searchParams = useSearchParams()
   const errorCode = searchParams.get('error')
-  const [loading, setLoading] = useState<string | null>(null)
+  const [mode, setMode] = useState<'signin' | 'reset'>('signin')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [loading, setLoading] = useState<'password' | 'google' | 'reset' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
 
-  const errorMessages: Record<string, { icon: typeof AlertCircle; msg: string; type: 'error' | 'warning' }> = {
-    auth_failed: { icon: AlertCircle, msg: 'Authentication failed. Please try again.', type: 'error' },
-    profile_failed: { icon: AlertCircle, msg: 'Account found but profile could not be loaded. Contact support.', type: 'error' },
-    no_access: { icon: Clock, msg: 'Your Google account is not yet approved for clinic access. Please ask the doctor to grant you access from the Settings page.', type: 'warning' },
-    pending: { icon: Clock, msg: 'Your account is waiting for approval. Ask the clinic administrator to approve or invite your email in Settings → Staff, then sign in again.', type: 'warning' },
-  }
-  const urlError = errorCode ? errorMessages[errorCode] : null
+  const urlError = errorCode ? ERROR_MESSAGES[errorCode] : null
 
-  const handleLogin = async (role: 'doctor' | 'frontdesk') => {
-    setLoading(role)
-    setError(null)
-
+  const signIn = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null); setInfo(null)
+    if (!email.trim() || !password) { setError('Enter your email and password'); return }
+    setLoading('password')
     try {
-      const supabase = createBrowserClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-      )
+      const { error } = await createBrowserSupabase().auth.signInWithPassword({ email: email.trim(), password })
+      if (error) {
+        setError(/invalid login|invalid credentials/i.test(error.message)
+          ? 'Wrong email or password.'
+          : /not confirmed/i.test(error.message)
+            ? 'This email address has not been confirmed yet. Ask the clinic owner to set a password for you.'
+            : error.message)
+        return
+      }
+      // /auth/redirect checks approval and opens the right dashboard.
+      window.location.href = '/auth/redirect'
+    } catch {
+      setError('Could not reach the server. Check your connection and try again.')
+    } finally {
+      setLoading(null)
+    }
+  }
 
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
-          queryParams: { access_type: 'offline', prompt: 'consent' },
-        },
+  const sendReset = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null); setInfo(null)
+    if (!email.trim()) { setError('Enter your email address'); return }
+    setLoading('reset')
+    try {
+      const { error } = await createBrowserSupabase().auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent('/account?reset=1')}`,
       })
+      if (error) { setError(error.message); return }
+      setInfo('If an account exists for this email, a reset link is on its way. If nothing arrives, ask the clinic owner to set a new password for you in Settings → Staff.')
+    } catch {
+      setError('Could not reach the server. Try again.')
+    } finally {
+      setLoading(null)
+    }
+  }
 
-      if (error) setError(error.message)
+  const signInWithGoogle = async () => {
+    setError(null); setInfo(null)
+    setLoading('google')
+    try {
+      const { error } = await createBrowserSupabase().auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}/auth/callback`, queryParams: { prompt: 'select_account' } },
+      })
+      if (error) { setError(error.message); setLoading(null) }
     } catch {
       setError('An unexpected error occurred. Please try again.')
-    } finally {
       setLoading(null)
     }
   }
@@ -110,7 +149,7 @@ function LoginContent({ clinicName, tagline, logoUrl, productName, showHomeLink 
           {[
             { text: 'Complete patient records & clinical history' },
             { text: 'Real-time queue & appointment management' },
-            { text: 'GST-compliant billing & payment tracking' },
+            { text: 'GST-ready billing & payment tracking' },
             { text: 'Treatment plans with session tracking' },
           ].map((f, i) => (
             <div key={i} className="flex items-center gap-3">
@@ -135,163 +174,107 @@ function LoginContent({ clinicName, tagline, logoUrl, productName, showHomeLink 
       <div className="flex-1 flex flex-col items-center justify-center p-6 lg:p-16">
         {/* Mobile logo */}
         <div className="flex items-center gap-3 mb-8 lg:hidden">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center"
-            style={{ background: 'var(--color-forest-700)' }}
-          >
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: 'var(--color-forest-700)' }}>
             <BrandMark logoUrl={logoUrl} size={20} />
           </div>
-          <div>
-            <p style={{ fontFamily: 'var(--font-display)', fontSize: '1.25rem', fontWeight: 600, color: 'var(--color-forest-700)' }}>
-              {clinicName}
-            </p>
-          </div>
+          <p style={{ fontFamily: 'var(--font-display)', fontSize: '1.25rem', fontWeight: 600, color: 'var(--color-forest-700)' }}>{clinicName}</p>
         </div>
 
-        <div className="w-full max-w-md">
+        <div className="w-full max-w-sm">
           {showHomeLink && (
-          <span
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg mb-8 transition-colors text-sm font-medium"
-            style={{ color: 'var(--color-forest-700)', background: 'var(--color-forest-50)' }}
-            onMouseEnter={e => e.currentTarget.style.background = 'var(--color-warm-200)'}
-            onMouseLeave={e => e.currentTarget.style.background = 'var(--color-forest-50)'}
-          >
-            <Link
-              href="/"
-              style={{ color: 'inherit', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 8 }}
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Back to Home
+            <Link href="/" className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg mb-8 text-sm font-medium"
+              style={{ color: 'var(--color-forest-700)', background: 'var(--color-forest-50)', textDecoration: 'none' }}>
+              <ArrowLeft className="w-4 h-4" /> Back to home
             </Link>
-          </span>
           )}
 
-          <div className="mb-10">
-            <h2
-              className="text-3xl font-semibold mb-2"
-              style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)' }}
-            >
-              Welcome back
+          <div className="mb-8">
+            <h2 className="text-3xl font-semibold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)' }}>
+              {mode === 'signin' ? 'Sign in' : 'Reset password'}
             </h2>
-            <p className="text-sm" style={{ color: 'rgba(44,44,44,0.55)', fontFamily: 'var(--font-sans)' }}>
-              Choose your role to continue to the clinic dashboard
+            <p className="text-sm" style={{ color: 'rgba(44,44,44,0.55)' }}>
+              {mode === 'signin' ? `Welcome to ${clinicName}. Your role is set by the clinic owner.` : 'We will email you a link to choose a new password.'}
             </p>
           </div>
 
-          {(error || urlError) && (
-            <div
-              className="flex items-start gap-3 p-4 rounded-xl mb-6"
-              style={{ background: urlError?.type === 'warning' ? '#FFFBEB' : '#FEF2F2', border: `1px solid ${urlError?.type === 'warning' ? '#FCD34D' : '#FCA5A5'}` }}
-            >
-              {urlError ? <urlError.icon className="w-5 h-5 shrink-0 mt-0.5" style={{ color: urlError.type === 'warning' ? '#D97706' : '#EF4444' }} /> : <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />}
-              <p className="text-sm" style={{ color: urlError?.type === 'warning' ? '#92400E' : '#B91C1C', fontFamily: 'var(--font-sans)' }}>{error ?? urlError?.msg}</p>
+          {(error || (urlError && !info)) && (
+            <div role="alert" className="flex items-start gap-3 p-4 rounded-xl mb-5"
+              style={{ background: !error && urlError?.type === 'warning' ? '#FFFBEB' : '#FEF2F2', border: `1px solid ${!error && urlError?.type === 'warning' ? '#FCD34D' : '#FCA5A5'}` }}>
+              {!error && urlError ? <urlError.icon className="w-5 h-5 shrink-0 mt-0.5" style={{ color: urlError.type === 'warning' ? '#D97706' : '#EF4444' }} /> : <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />}
+              <p className="text-sm" style={{ color: !error && urlError?.type === 'warning' ? '#92400E' : '#B91C1C' }}>{error ?? urlError?.msg}</p>
+            </div>
+          )}
+          {info && (
+            <div role="status" className="flex items-start gap-3 p-4 rounded-xl mb-5" style={{ background: 'var(--color-forest-50)', border: '1px solid var(--color-forest-200)' }}>
+              <MailCheck className="w-5 h-5 shrink-0 mt-0.5" style={{ color: 'var(--color-forest-700)' }} />
+              <p className="text-sm" style={{ color: 'var(--color-forest-700)' }}>{info}</p>
             </div>
           )}
 
-          <div className="space-y-3 mb-8">
-            {/* Doctor login */}
-            <button
-              onClick={() => handleLogin('doctor')}
-              disabled={!!loading}
-              className="w-full group transition-all duration-200"
-              style={{
-                background: 'white',
-                border: '1px solid var(--color-warm-300)',
-                borderRadius: 12,
-                padding: '16px 20px',
-                display: 'flex', alignItems: 'center', gap: 16,
-                boxShadow: 'var(--shadow-warm-sm)',
-                cursor: loading ? 'not-allowed' : 'pointer',
-                opacity: loading && loading !== 'doctor' ? 0.5 : 1,
-              }}
-              onMouseEnter={e => {
-                if (!loading) {
-                  e.currentTarget.style.borderColor = 'var(--color-forest-700)'
-                  e.currentTarget.style.boxShadow = 'var(--shadow-warm)'
-                }
-              }}
-              onMouseLeave={e => {
-                e.currentTarget.style.borderColor = 'var(--color-warm-300)'
-                e.currentTarget.style.boxShadow = 'var(--shadow-warm-sm)'
-              }}
-            >
-              <div
-                className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
-                style={{ background: 'var(--color-forest-50)' }}
-              >
-                {loading === 'doctor' ? (
-                  <div className="w-5 h-5 rounded-full border-2 animate-spin" style={{ borderColor: 'var(--color-forest-700)', borderTopColor: 'transparent' }} />
-                ) : (
-                  <Stethoscope className="w-6 h-6" style={{ color: 'var(--color-forest-700)' }} />
-                )}
+          {mode === 'signin' ? (
+            <form onSubmit={signIn} className="space-y-4" noValidate>
+              <Input label="Email" type="email" autoComplete="email" autoFocus value={email} onChange={e => setEmail(e.target.value)}
+                icon={<Mail className="w-4 h-4" />} placeholder="you@clinic.com" />
+              <div>
+                <Input label="Password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}
+                  icon={<Lock className="w-4 h-4" />} />
+                <button type="button" onClick={() => { setMode('reset'); setError(null); setInfo(null) }}
+                  className="text-xs font-medium mt-2" style={{ color: 'var(--color-forest-700)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                  Forgot password?
+                </button>
               </div>
-              <div className="text-left flex-1">
-                <p className="font-semibold" style={{ color: 'var(--color-charcoal)', fontFamily: 'var(--font-sans)', fontSize: '0.9rem' }}>
-                  Sign in as Doctor
-                </p>
-                <p className="text-xs mt-0.5" style={{ color: 'rgba(44,44,44,0.5)', fontFamily: 'var(--font-sans)' }}>
-                  Full access: consultations, prescriptions, reports
-                </p>
-              </div>
-              <div className="text-2xl" style={{ color: 'var(--color-warm-300)' }}>→</div>
-            </button>
+              <Button type="submit" variant="primary" className="w-full justify-center" loading={loading === 'password'} disabled={!!loading}>
+                Sign in
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={sendReset} className="space-y-4" noValidate>
+              <Input label="Email" type="email" autoComplete="email" autoFocus value={email} onChange={e => setEmail(e.target.value)}
+                icon={<Mail className="w-4 h-4" />} placeholder="you@clinic.com" />
+              <Button type="submit" variant="primary" className="w-full justify-center" loading={loading === 'reset'} disabled={!!loading}>
+                Send reset link
+              </Button>
+              <button type="button" onClick={() => { setMode('signin'); setError(null); setInfo(null) }}
+                className="w-full text-sm font-medium" style={{ color: 'var(--color-forest-700)', background: 'none', border: 'none', cursor: 'pointer' }}>
+                Back to sign in
+              </button>
+            </form>
+          )}
 
-            {/* Frontdesk login */}
-            <button
-              onClick={() => handleLogin('frontdesk')}
-              disabled={!!loading}
-              className="w-full group transition-all duration-200"
-              style={{
-                background: 'white',
-                border: '1px solid var(--color-warm-300)',
-                borderRadius: 12,
-                padding: '16px 20px',
-                display: 'flex', alignItems: 'center', gap: 16,
-                boxShadow: 'var(--shadow-warm-sm)',
-                cursor: loading ? 'not-allowed' : 'pointer',
-                opacity: loading && loading !== 'frontdesk' ? 0.5 : 1,
-              }}
-              onMouseEnter={e => {
-                if (!loading) {
-                  e.currentTarget.style.borderColor = 'var(--color-gold-500)'
-                  e.currentTarget.style.boxShadow = 'var(--shadow-warm)'
-                }
-              }}
-              onMouseLeave={e => {
-                e.currentTarget.style.borderColor = 'var(--color-warm-300)'
-                e.currentTarget.style.boxShadow = 'var(--shadow-warm-sm)'
-              }}
-            >
-              <div
-                className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
-                style={{ background: 'rgba(212,168,67,0.1)' }}
-              >
-                {loading === 'frontdesk' ? (
-                  <div className="w-5 h-5 rounded-full border-2 animate-spin" style={{ borderColor: 'var(--color-gold-500)', borderTopColor: 'transparent' }} />
-                ) : (
-                  <ClipboardList className="w-6 h-6" style={{ color: 'var(--color-gold-500)' }} />
-                )}
+          {googleEnabled && mode === 'signin' && (
+            <>
+              <div className="flex items-center gap-3 my-6" aria-hidden>
+                <div className="flex-1 h-px" style={{ background: 'var(--color-warm-200)' }} />
+                <span className="text-xs" style={{ color: 'rgba(44,44,44,0.4)' }}>or</span>
+                <div className="flex-1 h-px" style={{ background: 'var(--color-warm-200)' }} />
               </div>
-              <div className="text-left flex-1">
-                <p className="font-semibold" style={{ color: 'var(--color-charcoal)', fontFamily: 'var(--font-sans)', fontSize: '0.9rem' }}>
-                  Sign in as Front Desk
-                </p>
-                <p className="text-xs mt-0.5" style={{ color: 'rgba(44,44,44,0.5)', fontFamily: 'var(--font-sans)' }}>
-                  Queue, billing, appointments & patient registration
-                </p>
-              </div>
-              <div className="text-2xl" style={{ color: 'var(--color-warm-300)' }}>→</div>
-            </button>
-          </div>
+              <button type="button" onClick={signInWithGoogle} disabled={!!loading}
+                className="w-full flex items-center justify-center gap-3 rounded-xl py-2.5 text-sm font-medium transition-colors"
+                style={{ background: 'white', border: '1px solid var(--color-warm-300)', color: 'var(--color-charcoal)', cursor: loading ? 'not-allowed' : 'pointer', opacity: loading && loading !== 'google' ? 0.6 : 1 }}>
+                {loading === 'google'
+                  ? <span className="w-4 h-4 rounded-full border-2 animate-spin" style={{ borderColor: 'var(--color-forest-700)', borderTopColor: 'transparent' }} />
+                  : <GoogleIcon />}
+                Continue with Google
+              </button>
+            </>
+          )}
 
-          {/* Google auth note */}
-          <p className="text-center text-xs" style={{ color: 'rgba(44,44,44,0.4)', fontFamily: 'var(--font-sans)' }}>
-            Authentication is handled via Google OAuth. Use your clinic Google account.
-            <br />
-            <span style={{ color: 'rgba(44,44,44,0.3)' }}>Access is restricted to authorized clinic staff only.</span>
+          <p className="text-center text-xs mt-8" style={{ color: 'rgba(44,44,44,0.4)' }}>
+            Access is limited to clinic staff. New accounts are added by the clinic owner.
           </p>
         </div>
       </div>
     </div>
+  )
+}
+
+function GoogleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/>
+    </svg>
   )
 }

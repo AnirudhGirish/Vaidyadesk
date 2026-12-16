@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { Modal } from '@/components/ui/Modal'
+import { useAyurveda, useDental } from '@/components/clinic/ClinicContext'
 
 type Tab = 'service' | 'medicine'
 
@@ -25,7 +26,7 @@ const durationOptions = [
 
 const medicineTypeOptions = [
     { value: 'ayurvedic', label: 'Ayurvedic' },
-    { value: 'general', label: 'General' },
+    { value: 'general', label: 'Allopathic / other' },
 ]
 
 const gstRateOptions = [
@@ -48,6 +49,8 @@ function FormRow({ label, required, children }: { label: string; required?: bool
 }
 
 export function CatalogueClient({ role }: { role?: string }) {
+    const ayurveda = useAyurveda()
+    const dental = useDental()
     const router = useRouter()
     const [open, setOpen] = useState(false)
     const [tab, setTab] = useState<Tab>('service')
@@ -66,7 +69,7 @@ export function CatalogueClient({ role }: { role?: string }) {
 
     // Medicine form state
     const [medName, setMedName] = useState('')
-    const [medType, setMedType] = useState('ayurvedic')
+    const [medType, setMedType] = useState(ayurveda ? 'ayurvedic' : 'general')
     const [medForm, setMedForm] = useState('')
     const [medUnit, setMedUnit] = useState('')
     const [medPrice, setMedPrice] = useState('')
@@ -75,7 +78,7 @@ export function CatalogueClient({ role }: { role?: string }) {
 
     function resetForms() {
         setSvcName(''); setSvcCategory(''); setSvcPrice(''); setSvcGst(false); setSvcGstRate('18'); setSvcDurationType('single'); setSvcPackageDays('')
-        setMedName(''); setMedType('ayurvedic'); setMedForm(''); setMedUnit(''); setMedPrice(''); setMedGst(false); setMedGstRate('18')
+        setMedName(''); setMedType(ayurveda ? 'ayurvedic' : 'general'); setMedForm(''); setMedUnit(''); setMedPrice(''); setMedGst(false); setMedGstRate('18')
         setError(null)
     }
 
@@ -197,7 +200,7 @@ export function CatalogueClient({ role }: { role?: string }) {
                         <>
                             <Input
                                 label="Service Name" required
-                                placeholder="e.g. Panchakarma Session"
+                                placeholder={ayurveda ? 'e.g. Abhyanga session' : dental ? 'e.g. Scaling & polishing' : 'e.g. Consultation'}
                                 value={svcName} onChange={e => setSvcName(e.target.value)}
                             />
                             <div className="grid grid-cols-2 gap-4">
@@ -252,15 +255,17 @@ export function CatalogueClient({ role }: { role?: string }) {
                         <>
                             <Input
                                 label="Medicine Name" required
-                                placeholder="e.g. Ashwagandha Churna"
+                                placeholder={ayurveda ? 'e.g. Ashwagandha Churna' : dental ? 'e.g. Chlorhexidine mouthwash' : 'e.g. Paracetamol 500 mg'}
                                 value={medName} onChange={e => setMedName(e.target.value)}
                             />
                             <div className="grid grid-cols-2 gap-4">
+                                {ayurveda && (
                                 <Select
                                     label="Type"
                                     options={medicineTypeOptions}
                                     value={medType} onChange={e => setMedType(e.target.value)}
                                 />
+                                )}
                                 <Input
                                     label="Form"
                                     placeholder="e.g. Tablet, Powder, Oil"

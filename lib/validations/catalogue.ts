@@ -59,7 +59,7 @@ export const updateServiceSchema = z
 // Medicine schemas
 export const createMedicineSchema = z.object({
   name: z.string().min(1, "Name is required").max(200),
-  type: z.enum(["ayurvedic", "general"]).default("ayurvedic"),
+  type: z.enum(["ayurvedic", "general"]).default("general"),
   form: z.string().optional(),
   unit: z.string().optional(),
   price_per_unit: z.number().positive().optional(),

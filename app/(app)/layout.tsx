@@ -4,6 +4,7 @@ import { getPublicBranding } from '@/lib/clinic/settings'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { BottomDock } from '@/components/layout/BottomDock'
 import { MobileHeader } from '@/components/layout/MobileHeader'
+import { ClinicProvider } from '@/components/clinic/ClinicContext'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
     const auth = await getStaffSession()
@@ -17,6 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const brand = await getPublicBranding()
 
     return (
+        <ClinicProvider value={{ clinicName: brand.clinic_name, practiceType: brand.practice_type }}>
         <div className="flex h-screen overflow-hidden" style={{ background: 'var(--color-warm-50)' }}>
             <Sidebar
                 role={session.role}
@@ -38,5 +40,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </div>
             <BottomDock role={session.role} />
         </div>
+        </ClinicProvider>
     )
 }

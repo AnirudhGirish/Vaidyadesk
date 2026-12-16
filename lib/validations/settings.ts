@@ -40,6 +40,7 @@ export const updateSettingsSchema = z
       .optional(),
     ai_enabled: z.boolean().optional(),
     invoice_footer: optionalText(500),
+    practice_type: z.enum(["general", "ayurveda", "dental"]).optional(),
   })
   .strict();
 

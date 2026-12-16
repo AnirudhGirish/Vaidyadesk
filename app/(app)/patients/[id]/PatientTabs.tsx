@@ -4,6 +4,9 @@ import Link from 'next/link'
 import { ExternalLink, CheckCircle } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
+import { useAyurveda, useDental } from '@/components/clinic/ClinicContext'
+import { ToothChart } from '@/components/clinic/ToothChart'
+import type { DentalChart } from '@/types/database'
 import { PrescriptionPrintButton } from '@/components/print/PrescriptionPrintButton'
 
 interface Visit {
@@ -327,6 +330,8 @@ export default function PatientTabs({ patientId, patient, visits, treatments, bi
 
 // Clinical tab component — fetches its own data on demand
 function ClinicalTab({ patientId }: { patientId: string }) {
+    const ayurveda = useAyurveda()
+    const dental = useDental()
     const [data, setData] = useState<Record<string, unknown> | null>(null)
     const [loading, setLoading] = useState(false)
     const [loaded, setLoaded] = useState(false)
@@ -389,17 +394,25 @@ function ClinicalTab({ patientId }: { patientId: string }) {
     ) : null
 
     const profile = data as {
-        prakriti?: string[]; vikriti?: string[]; nadi_pariksha?: string;
+        prakriti?: string[]; vikriti?: string[]; nadi_pariksha?: string; dental_chart?: DentalChart;
         chronic_diseases?: string[]; known_allergies?: string[];
         lifestyle_notes?: string; diet_recommendations?: string;
     }
 
     return (
         <div className="space-y-5 animate-fade-in">
+            {dental && (
+                <div className="card p-6">
+                    <p className="text-xs font-medium uppercase tracking-wider mb-3" style={{ color: 'rgba(44,44,44,0.5)' }}>Dental Chart</p>
+                    {Object.keys(profile.dental_chart ?? {}).length
+                        ? <ToothChart value={profile.dental_chart ?? {}} />
+                        : <p className="text-sm" style={{ color: 'rgba(44,44,44,0.5)' }}>No teeth charted yet. Edit the clinical profile to add findings.</p>}
+                </div>
+            )}
             <div className="card p-6 grid md:grid-cols-2 gap-6">
-                {renderList(profile.prakriti, 'Prakriti')}
-                {renderList(profile.vikriti, 'Vikriti')}
-                {profile.nadi_pariksha && (
+                {ayurveda && renderList(profile.prakriti, 'Prakriti')}
+                {ayurveda && renderList(profile.vikriti, 'Vikriti')}
+                {ayurveda && profile.nadi_pariksha && (
                     <div className="md:col-span-2">
                         <p className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: 'rgba(44,44,44,0.5)' }}>Nadi Pariksha</p>
                         <p className="text-sm">{profile.nadi_pariksha}</p>

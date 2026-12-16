@@ -7,16 +7,21 @@ import type { Database } from '@/types/database'
 /**
  * GET /auth/callback
  *
- * Supabase redirects here after OAuth login with ?code=...
+ * Supabase redirects here with ?code=... after Google sign-in or from a
+ * password-reset email (with ?next=/account?reset=1).
  * We exchange the code for a session (setting session cookies server-side),
  * then redirect to the correct dashboard based on the user's role.
  */
 export async function GET(request: NextRequest) {
     const { searchParams, origin } = new URL(request.url)
     const code = searchParams.get('code')
+    // Where to land after sign-in (password reset → /account). Same-site paths only.
+    const nextParam = searchParams.get('next')
+    const next = nextParam && /^\/(?!\/)[\w\-/?=&.]*$/.test(nextParam) ? nextParam : null
 
     if (!code) {
-        return NextResponse.redirect(`${origin}/login?error=auth_failed`)
+        const expired = searchParams.get('error_code') === 'otp_expired' || /expired|invalid/i.test(searchParams.get('error_description') ?? '')
+        return NextResponse.redirect(`${origin}/login?error=${expired ? 'link_expired' : 'auth_failed'}`)
     }
 
     const cookieStore = await cookies()
@@ -42,8 +47,8 @@ export async function GET(request: NextRequest) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code)
 
     if (error || !data.session) {
-        console.error('Auth callback error:', error)
-        return NextResponse.redirect(`${origin}/login?error=auth_failed`)
+        console.error('Auth callback error:', error?.message)
+        return NextResponse.redirect(`${origin}/login?error=${error && /expired|invalid|verifier/i.test(error.message) ? 'link_expired' : 'auth_failed'}`)
     }
 
     // Identity is confirmed above; read the staff profile with the service client.
@@ -74,5 +79,5 @@ export async function GET(request: NextRequest) {
         frontdesk: '/frontdesk/dashboard',
     }
 
-    return NextResponse.redirect(`${origin}${roleMap[profile.role] ?? '/auth/redirect'}`)
+    return NextResponse.redirect(`${origin}${next ?? roleMap[profile.role] ?? '/auth/redirect'}`)
 }

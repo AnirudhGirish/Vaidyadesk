@@ -32,7 +32,7 @@ export default async function PrivacyPage() {
                     <li><strong>Patients:</strong> name, date of birth, gender, contact details, address, emergency contact, referral source.</li>
                     <li><strong>Health records:</strong> complaints, symptoms, examination notes, assessments, prescriptions, treatment plans and sessions.</li>
                     <li><strong>Billing:</strong> invoices, payments, refunds and outstanding balances.</li>
-                    <li><strong>Staff:</strong> name and email from the Google account used to sign in, role, and an activity log of changes made.</li>
+                    <li><strong>Staff:</strong> name and email used to sign in (email and password, or a Google account), role, and an activity log of changes made.</li>
                 </ul>
             </Section>
 
@@ -45,7 +45,7 @@ export default async function PrivacyPage() {
                 <ul className="list-disc pl-6 space-y-1">
                     <li><strong>Supabase</strong> — database, file storage and sign-in infrastructure.</li>
                     <li><strong>Vercel</strong> (or the clinic&apos;s chosen host) — runs the application.</li>
-                    <li><strong>Google</strong> — staff sign-in with Google accounts.</li>
+                    <li><strong>Google</strong> — optional staff sign-in with Google accounts.</li>
                     {aiOn && (
                         <li>
                             <strong>Google Gemini API</strong> — optional AI features (writing clinical notes, summarising a patient&apos;s history,

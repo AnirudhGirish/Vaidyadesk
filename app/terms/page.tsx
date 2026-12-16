@@ -15,7 +15,7 @@ export default async function TermsPage() {
 
             <Section title="Access">
                 <p>Accounts are personal. Access is granted by the clinic&apos;s doctor or administrator and can be removed at any time.
-                    Do not share your Google account or leave a signed-in device unattended.</p>
+                    Do not share your password or Google account, or leave a signed-in device unattended.</p>
             </Section>
 
             <Section title="Confidentiality">

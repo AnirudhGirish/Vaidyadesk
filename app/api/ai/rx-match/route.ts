@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
         const { json } = await generate({
           feature: "rx_match",
           actorId: auth.userId,
-          system: `You match handwritten or abbreviated Ayurvedic and allopathic medicine names to a pharmacy catalogue.
+          system: `You match handwritten or abbreviated medicine names (allopathic, Ayurvedic or other) to a pharmacy catalogue.
 Return the catalogue key only when you are confident it is the same product (spelling variants, abbreviations,
 missing dosage-form words). If several could match or none do, return null. Respond with JSON only.`,
           prompt: JSON.stringify({

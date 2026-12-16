@@ -13,6 +13,8 @@ exception when others then
 end $$;
 
 -- ---------------------------------------------------------------- onboarding
+-- The setup wizard names the owner before creating their account.
+update public.clinic_settings set owner_email = 'owner@clinic.test';
 insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-00000000000a', 'Owner@Clinic.test', '{"full_name":"Dr Owner"}'),
   ('00000000-0000-0000-0000-00000000000b', 'stranger@gmail.test', '{}');
@@ -22,13 +24,26 @@ insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000c
 do $$
 begin
   assert (select role = 'doctor' and is_active from profiles where id = '00000000-0000-0000-0000-00000000000a'),
-    'first user of a fresh install becomes the active doctor';
+    'the owner email (any case) becomes the active doctor';
   assert (select not is_active from profiles where id = '00000000-0000-0000-0000-00000000000b'),
     'uninvited sign-ins are pending';
   assert (select role = 'frontdesk' and is_active from profiles where id = '00000000-0000-0000-0000-00000000000c'),
     'invited staff get their invited role';
   assert (select accepted_at is not null from staff_invites where email = 'reception@clinic.test'), 'invite marked accepted';
+  assert (select practice_type = 'general' and setup_completed_at is null from clinic_settings),
+    'fresh install: general practice, setup pending';
 end $$;
+
+-- Without an owner email nobody is promoted automatically.
+update public.clinic_settings set owner_email = null;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000d', 'early.bird@gmail.test');
+do $$ begin
+  assert (select not is_active from profiles where id = '00000000-0000-0000-0000-00000000000d'),
+    'no automatic owner when owner_email is empty';
+end $$;
+select pg_temp.expect_error($$update clinic_settings set practice_type = 'homeopathy'$$, 'clinic_settings_practice_type');
+update clinic_settings set practice_type = 'dental';
+update clinic_settings set practice_type = 'general';
 
 -- ------------------------------------------------------------- identifiers
 insert into catalogue_services (id, name, base_price, duration_type, package_days, track_stock, gst_applicable, gst_rate)

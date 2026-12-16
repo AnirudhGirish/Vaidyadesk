@@ -10,6 +10,9 @@ export type VisitType = "walkin" | "appointment";
 export type VisitStatus = "waiting" | "with_doctor" | "completed" | "cancelled";
 export type DurationType = "single" | "package";
 export type MedicineType = "ayurvedic" | "general";
+export type ToothStatus = "caries" | "filled" | "missing" | "crown" | "root_canal" | "implant" | "extraction_needed" | "watch";
+export type DentalChart = Record<string, { status: ToothStatus; note?: string }>;
+export type PracticeType = "general" | "ayurveda" | "dental";
 export type TreatmentStatus = "active" | "completed" | "cancelled" | "paused";
 export type PaymentStatus = "paid" | "partial" | "due" | "advance";
 export type PaymentMode = "cash" | "upi" | "card" | "netbanking" | "cheque";
@@ -77,6 +80,7 @@ export interface PatientClinicalProfile {
   vikriti: string[];
   dosha_analysis: Record<string, unknown> | null;
   nadi_pariksha: string | null;
+  dental_chart: DentalChart;
   chronic_diseases: string[];
   known_allergies: string[];
   lifestyle_notes: string | null;
@@ -306,6 +310,8 @@ export interface ClinicSettings {
   owner_email: string | null;
   ai_enabled: boolean;
   invoice_footer: string | null;
+  practice_type: PracticeType;
+  setup_completed_at: string | null;
   updated_at: string;
   updated_by: string | null;
 }

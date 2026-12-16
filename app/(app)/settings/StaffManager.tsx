@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { UserCheck, UserX, Mail, Trash2 } from 'lucide-react'
+import { UserCheck, UserX, Mail, Trash2, UserPlus, KeyRound, Wand2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 
@@ -22,9 +22,19 @@ interface Invite {
 
 const roleLabel = (r: string) => (r === 'doctor' ? 'Doctor' : 'Front desk')
 
+/** Readable temporary password: no look-alike characters, always has a digit. */
+function generatePassword(): string {
+    const letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ'
+    const digits = '23456789'
+    const pick = (set: string) => set[crypto.getRandomValues(new Uint32Array(1))[0] % set.length]
+    let out = ''
+    for (let i = 0; i < 8; i++) out += pick(letters)
+    return out.slice(0, 4) + '-' + pick(digits) + pick(digits) + '-' + out.slice(4)
+}
+
 /**
- * Access control for the clinic. New Google sign-ins wait here until the
- * doctor approves them; invited emails are approved automatically on first sign-in.
+ * Access control for the clinic. The owner creates email/password logins or
+ * pre-approves Google accounts; unexpected Google sign-ins wait here for approval.
  */
 export function StaffManager({ currentUserId }: { currentUserId: string }) {
     const { toast } = useToast()
@@ -34,6 +44,12 @@ export function StaffManager({ currentUserId }: { currentUserId: string }) {
     const [busy, setBusy] = useState<string | null>(null)
     const [inviteEmail, setInviteEmail] = useState('')
     const [inviteRole, setInviteRole] = useState<'frontdesk' | 'doctor'>('frontdesk')
+    const [method, setMethod] = useState<'password' | 'google'>('password')
+    const [newName, setNewName] = useState('')
+    const [newPassword, setNewPassword] = useState('')
+    const [created, setCreated] = useState<{ email: string; password: string } | null>(null)
+    const [pwFor, setPwFor] = useState<string | null>(null)
+    const [pwValue, setPwValue] = useState('')
 
     const load = useCallback(async () => {
         try {
@@ -75,23 +91,49 @@ export function StaffManager({ currentUserId }: { currentUserId: string }) {
         }
     }
 
-    const sendInvite = async (e: React.FormEvent) => {
+    const addStaff = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!inviteEmail.trim()) return
         setBusy('invite')
+        setCreated(null)
         try {
-            const r = await fetch('/api/staff/invites', {
+            const passwordMode = method === 'password'
+            const r = await fetch(passwordMode ? '/api/staff' : '/api/staff/invites', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
+                body: JSON.stringify(passwordMode
+                    ? { full_name: newName.trim(), email: inviteEmail.trim(), role: inviteRole, password: newPassword }
+                    : { email: inviteEmail.trim(), role: inviteRole }),
             })
             const j = await r.json()
             if (!r.ok || !j.success) { toast('error', j.error?.message ?? 'Could not add'); return }
-            toast('success', j.data.approved
-                ? `${j.data.email} approved`
-                : `${j.data.email} can now sign in with Google`)
+            if (passwordMode) {
+                setCreated({ email: inviteEmail.trim().toLowerCase(), password: newPassword })
+                toast('success', `Account created for ${inviteEmail.trim()}`)
+                setNewName(''); setNewPassword('')
+            } else {
+                toast('success', j.data.approved ? `${j.data.email} approved` : `${j.data.email} can now sign in with Google`)
+            }
             setInviteEmail('')
             await load()
+        } finally {
+            setBusy(null)
+        }
+    }
+
+    const setPassword = async (id: string, email: string) => {
+        setBusy(id)
+        try {
+            const r = await fetch(`/api/staff/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password: pwValue }),
+            })
+            const j = await r.json()
+            if (!r.ok || !j.success) { toast('error', j.error?.message ?? 'Could not set the password'); return }
+            setCreated({ email, password: pwValue })
+            toast('success', `New password set for ${email}`)
+            setPwFor(null); setPwValue('')
         } finally {
             setBusy(null)
         }
@@ -115,27 +157,65 @@ export function StaffManager({ currentUserId }: { currentUserId: string }) {
 
     return (
         <div className="space-y-6">
-            {/* Invite */}
-            <form onSubmit={sendInvite} className="flex flex-col sm:flex-row gap-2">
-                <input
-                    className="input-base flex-1"
-                    type="email"
-                    placeholder="staff.member@gmail.com"
-                    value={inviteEmail}
-                    onChange={e => setInviteEmail(e.target.value)}
-                    aria-label="Email to invite"
-                />
-                <select className="input-base sm:w-40" value={inviteRole} onChange={e => setInviteRole(e.target.value as 'frontdesk' | 'doctor')} aria-label="Role">
-                    <option value="frontdesk">Front desk</option>
-                    <option value="doctor">Doctor</option>
-                </select>
-                <Button type="submit" variant="primary" loading={busy === 'invite'} icon={<Mail className="w-4 h-4" />}>
-                    Give access
-                </Button>
+            {/* Add staff */}
+            <form onSubmit={addStaff} className="rounded-xl p-4 space-y-3" style={{ border: '1px solid var(--color-warm-200)', background: 'white' }}>
+                <p className="text-sm font-semibold flex items-center gap-2"><UserPlus className="w-4 h-4" style={{ color: 'var(--color-forest-700)' }} /> Add a staff member</p>
+                <div className="flex gap-2 text-xs" role="radiogroup" aria-label="How they will sign in">
+                    {(['password', 'google'] as const).map(m => (
+                        <button key={m} type="button" role="radio" aria-checked={method === m} onClick={() => setMethod(m)}
+                            className="flex-1 rounded-lg px-3 py-2 font-medium"
+                            style={{ border: `1px solid ${method === m ? 'var(--color-forest-700)' : 'var(--color-warm-300)'}`, background: method === m ? 'var(--color-forest-50)' : 'white', cursor: 'pointer' }}>
+                            {m === 'password' ? 'Email & password' : 'Google sign-in'}
+                        </button>
+                    ))}
+                </div>
+                <div className="grid sm:grid-cols-2 gap-2">
+                    {method === 'password' && (
+                        <input className="input-base" placeholder="Full name" value={newName} onChange={e => setNewName(e.target.value)} aria-label="Full name" required />
+                    )}
+                    <input className="input-base" type="email" placeholder={method === 'google' ? 'their.google@gmail.com' : 'staff@clinic.com'}
+                        value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} aria-label="Email" required />
+                    {method === 'password' && (
+                        <div className="flex gap-2">
+                            <input className="input-base flex-1 font-mono" placeholder="Temporary password" value={newPassword}
+                                onChange={e => setNewPassword(e.target.value)} aria-label="Temporary password" required minLength={8} />
+                            <button type="button" title="Generate a password" aria-label="Generate a password" onClick={() => setNewPassword(generatePassword())}
+                                className="btn-secondary px-3"><Wand2 className="w-4 h-4" /></button>
+                        </div>
+                    )}
+                    <select className="input-base" value={inviteRole} onChange={e => setInviteRole(e.target.value as 'frontdesk' | 'doctor')} aria-label="Role">
+                        <option value="frontdesk">Front desk</option>
+                        <option value="doctor">Doctor</option>
+                    </select>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs" style={muted}>
+                        {method === 'password'
+                            ? 'Share the email and temporary password with them. They can change it in My account.'
+                            : 'They sign in with this Google account and get the chosen role immediately.'}
+                    </p>
+                    <Button type="submit" variant="primary" loading={busy === 'invite'} icon={method === 'password' ? <UserPlus className="w-4 h-4" /> : <Mail className="w-4 h-4" />}>
+                        {method === 'password' ? 'Create account' : 'Give access'}
+                    </Button>
+                </div>
             </form>
-            <p className="text-xs -mt-4" style={muted}>
-                The person signs in with this Google account and gets the chosen role immediately.
-            </p>
+
+            {created && (
+                <div role="status" className="rounded-xl p-4 text-sm space-y-1" style={{ background: 'var(--color-forest-50)', border: '1px solid var(--color-forest-200)' }}>
+                    <p className="font-semibold" style={{ color: 'var(--color-forest-700)' }}>Sign-in details: share these privately</p>
+                    <p>Email: <span className="font-mono">{created.email}</span></p>
+                    <p>Password: <span className="font-mono">{created.password}</span></p>
+                    <div className="flex gap-3 pt-1">
+                        <button type="button" className="text-xs font-medium" style={{ color: 'var(--color-forest-700)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                            onClick={() => navigator.clipboard?.writeText(`Sign in at ${window.location.origin}/login\nEmail: ${created.email}\nPassword: ${created.password}`)}>
+                            Copy
+                        </button>
+                        <button type="button" className="text-xs" style={{ ...muted, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }} onClick={() => setCreated(null)}>
+                            Hide
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* Pending approvals */}
             {pending.length > 0 && (
@@ -187,6 +267,12 @@ export function StaffManager({ currentUserId }: { currentUserId: string }) {
                                     <option value="doctor">Doctor</option>
                                 </select>
                                 {!self && (
+                                    <Button size="sm" variant="ghost" disabled={busy === s.id} icon={<KeyRound className="w-3.5 h-3.5" />}
+                                        onClick={() => { setPwFor(pwFor === s.id ? null : s.id); setPwValue(generatePassword()) }}>
+                                        Set password
+                                    </Button>
+                                )}
+                                {!self && (
                                     <Button size="sm" variant="ghost" disabled={busy === s.id} icon={<UserX className="w-3.5 h-3.5" />}
                                         onClick={() => {
                                             if (confirm(`Remove access for ${s.email}? They will be signed out of the clinic.`)) {
@@ -195,6 +281,13 @@ export function StaffManager({ currentUserId }: { currentUserId: string }) {
                                         }}>
                                         Remove access
                                     </Button>
+                                )}
+                                {pwFor === s.id && (
+                                    <div className="w-full flex flex-wrap gap-2 pt-2">
+                                        <input className="input-base flex-1 font-mono text-sm" value={pwValue} onChange={e => setPwValue(e.target.value)} aria-label={`New password for ${s.email}`} />
+                                        <Button size="sm" variant="primary" loading={busy === s.id} onClick={() => setPassword(s.id, s.email)}>Save password</Button>
+                                        <Button size="sm" variant="ghost" onClick={() => setPwFor(null)}>Cancel</Button>
+                                    </div>
                                 )}
                             </div>
                         )

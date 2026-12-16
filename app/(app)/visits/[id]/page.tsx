@@ -1,4 +1,5 @@
 'use client'
+import { useClinic } from '@/components/clinic/ClinicContext'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -58,7 +59,7 @@ const EMPTY_PRESCRIPTION: Prescription = {
     follow_up_notes: '',
 }
 
-const EMPTY_MEDICINE: MedicineItem = { name: '', type: 'ayurvedic', dosage: '', frequency: '', duration: '', instructions: '' }
+const EMPTY_MEDICINE: MedicineItem = { name: '', dosage: '', frequency: '', duration: '', instructions: '' }
 
 const FREQ_OPTIONS = ['Once daily', 'Twice daily', 'Thrice daily', 'Morning & Night', 'Before food', 'After food', 'As needed']
 const DUR_OPTIONS = ['7 days', '10 days', '14 days', '21 days', '30 days', '45 days', '60 days', '90 days']
@@ -88,6 +89,7 @@ function statusLabel(s: string) {
 
 /* ─── Page ───────────────────────────────────────────────────────────── */
 export default function VisitDetailPage() {
+    const { practiceType } = useClinic()
     const { id } = useParams<{ id: string }>()
     const router = useRouter()
     const { toast } = useToast()
@@ -514,7 +516,7 @@ export default function VisitDetailPage() {
                     {canEdit ? (
                         <AutoResizeTextarea
                             minRows={3}
-                            placeholder="Examination findings, Ayurvedic assessment, Dosha imbalance, clinical impression..."
+                            placeholder={practiceType === "ayurveda" ? "Examination findings, Ayurvedic assessment, dosha imbalance, clinical impression..." : practiceType === "dental" ? "Extra-/intra-oral findings, teeth involved (e.g. 36 deep caries), periodontal status, X-ray findings..." : "Examination findings, assessment, provisional diagnosis, clinical impression..."}
                             value={doctorNotes}
                             onChange={e => setDoctorNotes(e.target.value)}
                         />

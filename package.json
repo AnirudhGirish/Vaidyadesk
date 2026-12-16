@@ -1,6 +1,8 @@
 {
-  "name": "medicalinfra",
-  "version": "0.1.0",
+  "name": "vaidyadesk",
+  "version": "1.0.0",
+  "description": "Open-source clinic management: patients, queue, prescriptions, GST billing, stock, reports and an optional AI assistant.",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "dev": "next dev",
