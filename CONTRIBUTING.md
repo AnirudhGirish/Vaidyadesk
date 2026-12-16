@@ -4,8 +4,10 @@ Thanks for helping. This software runs real clinics, so changes are held to a ca
 
 ## Getting started
 
-Follow the README quick start with a **development** Supabase project (never a clinic's live data),
-then run the checks:
+Follow [Getting started](docs/GETTING-STARTED.md) with a **development** Supabase project (never a
+clinic's live data). `npm run demo:seed -- --yes` fills it with a fictional clinic to click around
+in. Read [Architecture](docs/ARCHITECTURE.md) and [Database & migrations](docs/DATABASE.md) before
+larger changes. Then run the checks:
 
 ```bash
 npm run check      # typecheck, lint, unit tests
@@ -28,6 +30,8 @@ npm run test:db    # migrations + database tests (needs a local Postgres)
 - **Practice types:** keep general practice the default. Put Ayurveda- or dental-specific UI behind
   `useAyurveda()` / `useDental()`.
 - Never commit secrets: `.env*` files (except `.env.example`), keys or database dumps.
+- **Docs and screenshots:** update `docs/` when behaviour changes. Screenshots must show only the
+  fictional demo data, never a real clinic or patient.
 
 ## Pull requests
 

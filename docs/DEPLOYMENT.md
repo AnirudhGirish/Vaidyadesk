@@ -1,7 +1,6 @@
 # Running a clinic in production
 
-The [README quick start](../README.md#quick-start-about-10-minutes) gets a clinic running on your
-computer. This guide puts it online, turns on optional features, and covers upgrades, backups and
+[Getting started](GETTING-STARTED.md) gets a clinic running on your computer. This guide puts it online, turns on optional features, and covers upgrades, backups and
 monitoring.
 
 Each clinic has its **own** Supabase project and its **own** deployment. Nothing is shared between
@@ -57,6 +56,15 @@ password for anyone in **Settings → Staff Access → Set password**.
 3. Add the clinic's domain under *Settings → Domains* and deploy.
 
 Any host that runs Next.js 16 on Node 20+ works the same way (`npm run build && npm start`).
+Every variable is explained in [Configuration](CONFIGURATION.md).
+
+### A public demo or project website
+
+To show the product rather than run a clinic, deploy a copy against a **separate** Supabase
+project, set `NEXT_PUBLIC_MARKETING_SITE=true` so `/` shows the product page, and load the
+fictional demo clinic with `npm run demo:seed -- --yes --rebrand` (see
+[Getting started → demo data](GETTING-STARTED.md#try-it-with-demo-data)). Never point a demo at a
+real clinic's database.
 
 ### Finishing setup on a public address
 
