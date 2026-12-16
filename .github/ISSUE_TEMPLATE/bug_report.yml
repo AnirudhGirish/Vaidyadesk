@@ -1,0 +1,44 @@
+name: Bug report
+description: Something is not working as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never paste patient data, keys or `.env` values here.**
+        Security problems go through private reporting instead (see SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Sign in as front desk\n2. Open Billing\n3. ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Signed in as
+      options: [Doctor, Front desk, Not signed in / setup screen]
+  - type: dropdown
+    id: practice
+    attributes:
+      label: Practice type
+      options: [General, Dental, Ayurveda]
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Shown at the bottom of Settings, or `git rev-parse --short HEAD`.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Errors or logs
+      description: Browser console or server output, with anything sensitive removed.
+      render: shell

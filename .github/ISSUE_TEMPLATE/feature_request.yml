@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest an improvement for clinics using this software
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve for the clinic?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who would use it?
+      multiple: true
+      options: [Doctor, Front desk, Clinic owner / admin, Patients]

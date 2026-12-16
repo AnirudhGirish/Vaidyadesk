@@ -1,5 +1,8 @@
 # VaidyaDesk
 
+[![CI](https://github.com/AnirudhGirish/Vaidyadesk/actions/workflows/ci.yml/badge.svg)](https://github.com/AnirudhGirish/Vaidyadesk/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2D6A4F.svg)](LICENSE)
+
 **Open-source clinic management software.** Patients, live queue, consultations, prescriptions,
 GST billing, stock, treatment courses and reports, with an optional AI assistant. Each clinic runs
 its own copy under its own name, logo and colours, with its data in its own Supabase project.
@@ -14,7 +17,7 @@ nadi pariksha) clinics: pick one during setup and change it any time in Settings
 You need **Node.js 20.9+** and a free **[Supabase](https://supabase.com)** account.
 
 ```bash
-git clone <this-repo-url> clinic
+git clone https://github.com/AnirudhGirish/Vaidyadesk.git clinic
 cd clinic
 npm install
 cp .env.example .env.local
