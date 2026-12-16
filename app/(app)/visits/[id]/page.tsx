@@ -13,6 +13,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { PrintPreviewModal } from '@/components/print/PrintPreviewModal'
 import { AIAssistButton } from '@/components/ai/AIAssistButton'
+import { PatientRecapCard } from '@/components/ai/PatientRecapCard'
 import { PrescriptionPrintA4 } from '@/components/print/PrescriptionPrintA4'
 import { AutoResizeTextarea } from '@/components/ui/AutoResizeTextarea'
 import type { PrescriptionPrintData, ClinicInfo } from '@/components/print/PrescriptionPrintA4'
@@ -309,6 +310,7 @@ export default function VisitDetailPage() {
     const aiContext = {
         patient_age: calcAge(visit.patients?.date_of_birth),
         patient_gender: visit.patients?.gender ?? undefined,
+        patient_id: visit.patient_id,
     }
 
     // Show success state after completion
@@ -333,7 +335,7 @@ export default function VisitDetailPage() {
                     </Button>
                     <Button variant="secondary" onClick={() => {
                         if (autoNavTimerRef.current) clearTimeout(autoNavTimerRef.current)
-                        router.push(`/billing/new?patient_id=${visit.patient_id}`)
+                        router.push(`/billing/new?patient_id=${visit.patient_id}&visit_id=${visit.id}`)
                     }} icon={<ArrowRight className="w-4 h-4" />}>
                         Create Bill for {visit.patients?.full_name?.split(' ')[0]}
                     </Button>
@@ -428,6 +430,8 @@ export default function VisitDetailPage() {
                     {visit.visit_type}
                 </span>
             </div>
+
+            {userRole === 'doctor' && <PatientRecapCard patientId={visit.patient_id} />}
 
             {/* ── Clinical Notes ──────────────────────────────── */}
             <div className="card mb-5 p-5">

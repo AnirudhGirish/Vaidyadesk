@@ -1,4 +1,5 @@
 'use client'
+import { AskDataPanel } from '@/components/ai/AskDataPanel'
 import { addDays, firstOfMonth, localToday } from '@/lib/utils/dates'
 import { useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
@@ -62,6 +63,7 @@ export default function ReportsPage() {
     return (
         <div className="animate-fade-in">
             <PageHeader title="Reports & Analytics" subtitle="Clinic performance overview" />
+            <AskDataPanel />
 
             {/* Range selector */}
             <div className="flex gap-2 mb-6">
@@ -91,8 +93,8 @@ export default function ReportsPage() {
             ) : data ? (
                 <>
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-                        <StatCard label="Total Revenue" value={formatCurrency(data.total_revenue ?? 0)} icon={IndianRupee} accent="gold" />
-                        <StatCard label="Patients" value={data.total_patients ?? 0} icon={Users} accent="green" />
+                        <StatCard label="Collected" value={formatCurrency(data.total_revenue ?? 0)} icon={IndianRupee} accent="gold" />
+                        <StatCard label="New Patients" value={data.total_patients ?? 0} icon={Users} accent="green" />
                         <StatCard label="Bills Created" value={data.total_bills ?? 0} icon={Calendar} accent="green" />
                         <StatCard label="Avg. Bill" value={formatCurrency(data.avg_bill ?? 0)} icon={TrendingUp} accent="gold" />
                     </div>

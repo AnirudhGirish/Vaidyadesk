@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/middleware/auth";
+import { createAuditLog } from "@/lib/utils/audit";
 import { requireRole } from "@/lib/middleware/role";
 import { createServiceClient } from "@/lib/supabase/server";
 import {
@@ -78,6 +79,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
   const db = createServiceClient();
 
+  const { data: before } = await db.from("catalogue_services").select("*").eq("id", id).maybeSingle();
+
   const { data, error } = await db
     .from("catalogue_services")
     .update(result.data as never)
@@ -89,6 +92,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     return errorResponse(ErrorCodes.NOT_FOUND, "Service not found", 404);
   }
 
+  await createAuditLog(auth, "catalogue_services", id, "update", (before ?? null) as Record<string, unknown> | null, data as unknown as Record<string, unknown>);
   return successResponse(data as CatalogueService);
 }
 
@@ -121,5 +125,6 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     return errorResponse(ErrorCodes.NOT_FOUND, "Service not found", 404);
   }
 
+  await createAuditLog(auth, "catalogue_services", id, "update", { is_active: true }, { is_active: false });
   return successResponse({ message: "Service deactivated successfully" });
 }

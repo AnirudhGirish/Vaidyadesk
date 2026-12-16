@@ -1,120 +1,79 @@
-import React from 'react'
-import Link from 'next/link'
-import { VaidyaLogo } from '@/components/common/VaidyaLogo'
-import { ArrowLeft } from 'lucide-react'
+import type { Metadata } from 'next'
+import { LegalPage, Section } from '@/components/legal/LegalPage'
+import { getClinicSettings } from '@/lib/clinic/settings'
+import { aiConfigured } from '@/lib/ai/gemini'
 
-export const metadata = {
-  title: 'Privacy Policy | Vaidya Desk',
-  description: 'Privacy Policy for Vaidya Desk Patient Management System',
-}
+export const metadata: Metadata = { title: 'Privacy Notice' }
+export const dynamic = 'force-dynamic'
 
-export default function PrivacyPage() {
-  return (
-    <div className="min-h-screen" style={{ background: 'var(--color-warm-50)', fontFamily: 'var(--font-sans)' }}>
-      {/* Header */}
-      <header
-        className="sticky top-0 z-50 px-6 py-4"
-        style={{
-          background: 'rgba(250, 248, 245, 0.85)',
-          backdropFilter: 'blur(12px)',
-          borderBottom: '1px solid var(--color-warm-200)',
-        }}
-      >
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-3">
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center"
-              style={{ background: 'var(--color-forest-700)' }}
-            >
-              <VaidyaLogo className="w-4 h-4" style={{ color: 'var(--color-gold-400)' }} />
-            </div>
-            <span
-              className="font-semibold"
-              style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)', fontSize: '1.1rem' }}
-            >
-              Vaidya Desk
-            </span>
-          </Link>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg transition-colors text-sm font-medium"
-            style={{ color: 'var(--color-forest-700)', background: 'var(--color-forest-50)' }}
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Home
-          </Link>
-        </div>
-      </header>
+/**
+ * Template privacy notice for a clinic deployment. Each clinic is the data
+ * fiduciary for its patients and should have this reviewed by its own adviser.
+ */
+export default async function PrivacyPage() {
+    const s = await getClinicSettings()
+    const contact = [s.address, s.phone, s.email].filter(Boolean).join(' · ')
+    const aiOn = s.ai_enabled && aiConfigured()
 
-      {/* Content */}
-      <main className="max-w-3xl mx-auto px-6 py-16">
-        <div className="mb-12">
-          <p className="text-sm font-medium uppercase tracking-widest mb-3" style={{ color: 'var(--color-gold-500)' }}>
-            Legal
-          </p>
-          <h1
-            className="text-4xl md:text-5xl font-semibold mb-6"
-            style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)' }}
-          >
-            Privacy Policy
-          </h1>
-          <p className="text-sm" style={{ color: 'rgba(44,44,44,0.6)' }}>
-            Last Updated: March 2026
-          </p>
-        </div>
+    return (
+        <LegalPage title="Privacy Notice" updated="16 December 2026" clinicName={s.clinic_name} logoUrl={s.logo_url}>
+            <p>
+                This notice explains how <strong>{s.clinic_name}</strong> (&ldquo;the clinic&rdquo;, &ldquo;we&rdquo;) handles personal data in its
+                patient management system, in line with India&apos;s Digital Personal Data Protection Act, 2023 and applicable medical
+                record-keeping rules.
+            </p>
 
-        <div
-          className="prose prose-sm md:prose-base max-w-none"
-          style={{
-            color: 'rgba(44,44,44,0.8)',
-            '--tw-prose-headings': 'var(--color-forest-700)',
-            '--tw-prose-links': 'var(--color-gold-600)',
-          } as React.CSSProperties}
-        >
-          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.75rem', fontWeight: 600, marginTop: '2.5rem', marginBottom: '1rem', color: 'var(--color-forest-700)' }}>1. Introduction</h2>
-          <p className="mb-6 leading-relaxed">
-            Welcome to Vaidya Desk (&quot;we,&quot; &quot;our,&quot; or &quot;us&quot;). We are committed to protecting the privacy and security of your personal and medical information. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use the Vaidya Desk Patient Management System.
-          </p>
+            <Section title="Who is responsible">
+                <p>The clinic decides why and how your data is used and is responsible for it. {contact && <>Contact: {contact}.</>}</p>
+            </Section>
 
-          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.75rem', fontWeight: 600, marginTop: '2.5rem', marginBottom: '1rem', color: 'var(--color-forest-700)' }}>2. Information We Collect</h2>
-          <p className="mb-4 leading-relaxed">We may collect information about you in a variety of ways. The information we may collect includes:</p>
-          <ul className="list-disc pl-6 mb-6 space-y-2">
-            <li><strong>Personal Data:</strong> Name, age, email address, phone number, and physical address.</li>
-            <li><strong>Medical Data (PHI):</strong> Ayurvedic clinical profiles (Prakriti, Vikriti, Dosha), consultation notes, prescriptions, and medical history.</li>
-            <li><strong>Financial Data:</strong> Billing information, payment records, and transaction history.</li>
-            <li><strong>Authentication Data:</strong> Google OAuth profile information required to authenticate clinic staff access.</li>
-          </ul>
+            <Section title="What we collect">
+                <ul className="list-disc pl-6 space-y-1">
+                    <li><strong>Patients:</strong> name, date of birth, gender, contact details, address, emergency contact, referral source.</li>
+                    <li><strong>Health records:</strong> complaints, symptoms, examination notes, assessments, prescriptions, treatment plans and sessions.</li>
+                    <li><strong>Billing:</strong> invoices, payments, refunds and outstanding balances.</li>
+                    <li><strong>Staff:</strong> name and email from the Google account used to sign in, role, and an activity log of changes made.</li>
+                </ul>
+            </Section>
 
-          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.75rem', fontWeight: 600, marginTop: '2.5rem', marginBottom: '1rem', color: 'var(--color-forest-700)' }}>3. Use of Your Information</h2>
-          <p className="mb-4 leading-relaxed">Having accurate information about you permits us to provide you with a smooth, efficient, and customized experience. Specifically, we may use information collected about you via the system to:</p>
-          <ul className="list-disc pl-6 mb-6 space-y-2">
-            <li>Facilitate medical consultations and generate accurate prescriptions.</li>
-            <li>Process billing, generate GST-compliant invoices, and track payments.</li>
-            <li>Manage clinic appointments and operational queuing.</li>
-            <li>Generate internal analytics to improve clinic performance.</li>
-            <li>Ensure the strict security and integrity of the system through audit logs.</li>
-          </ul>
+            <Section title="Why we use it">
+                <p>To provide and record your care, schedule visits, dispense medicines, issue invoices and GST records, keep the clinic&apos;s
+                    accounts, and meet legal obligations. We do not sell personal data or use it for advertising.</p>
+            </Section>
 
-          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.75rem', fontWeight: 600, marginTop: '2.5rem', marginBottom: '1rem', color: 'var(--color-forest-700)' }}>4. Security of Your Information</h2>
-          <p className="mb-6 leading-relaxed">
-            We use administrative, technical, and physical security measures to help protect your personal information. Vaidya Desk operates on a Zero-Trust Architecture backed by Supabase Row-Level Security (RLS). While we have taken reasonable steps to secure the personal information you provide to us, please be aware that despite our efforts, no security measures are perfect or impenetrable.
-          </p>
+            <Section title="Who processes it for us">
+                <ul className="list-disc pl-6 space-y-1">
+                    <li><strong>Supabase</strong> — database, file storage and sign-in infrastructure.</li>
+                    <li><strong>Vercel</strong> (or the clinic&apos;s chosen host) — runs the application.</li>
+                    <li><strong>Google</strong> — staff sign-in with Google accounts.</li>
+                    {aiOn && (
+                        <li>
+                            <strong>Google Gemini API</strong> — optional AI features (writing clinical notes, summarising a patient&apos;s history,
+                            matching prescriptions to the medicine list, answering questions about clinic totals). Only the text needed for the
+                            task is sent. Names, phone numbers, email addresses and patient IDs are removed first, and report questions are
+                            answered from totals only. AI output is a draft that the doctor reviews.
+                        </li>
+                    )}
+                </ul>
+                <p>These providers act on the clinic&apos;s instructions under their data-processing terms. Data may be stored or processed
+                    outside India where those providers operate.</p>
+            </Section>
 
-          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.75rem', fontWeight: 600, marginTop: '2.5rem', marginBottom: '1rem', color: 'var(--color-forest-700)' }}>5. Contact Us</h2>
-          <p className="mb-6 leading-relaxed">
-            If you have questions or comments about this Privacy Policy, please contact us at: <br />
-            <strong>Dr. Shetty&apos;s Ayurvedic Clinic</strong><br />
-            Kalaburagi, Karnataka, India
-          </p>
-        </div>
-      </main>
+            <Section title="How long we keep it">
+                <p>Medical and billing records are kept for as long as the law requires the clinic to keep them, and then deleted or
+                    anonymised. Invoices are never deleted; cancelled invoices are kept and marked cancelled. The activity log cannot be edited.</p>
+            </Section>
 
-      {/* Footer */}
-      <footer className="py-8 text-center" style={{ background: 'var(--color-forest-900)', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-        <p className="text-xs text-yellow-600">
-          © 2026 Vaidya Desk. Engineered by SynkBuilds. All rights reserved.
-        </p>
-      </footer>
-    </div>
-  )
+            <Section title="Your rights">
+                <p>You can ask the clinic for a summary of your data, to correct it, or to erase it where the law allows; to withdraw consent
+                    for optional uses; and to nominate someone to act for you. You can complain to the clinic using the contact details above
+                    and, if not resolved, to the Data Protection Board of India.</p>
+            </Section>
+
+            <Section title="Security">
+                <p>Access requires an approved staff account. Front-desk staff cannot see clinical notes. All changes to records are logged.
+                    Data is encrypted in transit and at rest by our providers.</p>
+            </Section>
+        </LegalPage>
+    )
 }

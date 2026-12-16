@@ -89,6 +89,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       discount_amount: c.discount_amount,
       total_amount: c.total_amount,
       gst_breakdown: c.gst_breakdown,
+      // Keep each line's discount share and GST in step with the new discount.
+      bill_items: c.lines.map((l, i) => ({ ...(bill.bill_items ?? [])[i], ...l })),
     });
   }
 

@@ -37,6 +37,9 @@ interface BillLine {
     gst_applicable: boolean
     gst_rate: number
     is_package?: boolean
+    // prescription matching
+    rx_source?: 'linked' | 'name' | 'ai'
+    rx_prescribed?: string
     // stock
     current_stock?: number
     track_stock?: boolean
@@ -103,6 +106,7 @@ export default function NewBillPage() {
     const [submitting, setSubmitting] = useState(false)
     const [prescriptionPreloaded, setPrescriptionPreloaded] = useState(false)
     const [rxUnmatched, setRxUnmatched] = useState<string[]>([])
+    const [rxAiUsed, setRxAiUsed] = useState(false)
     const [isDoctor, setIsDoctor] = useState(false)
     const [maxFrontdeskDiscount, setMaxFrontdeskDiscount] = useState<number | null>(null)
     const visitId = sp.get('visit_id')
@@ -129,7 +133,6 @@ export default function NewBillPage() {
 
     // Pre-populate medicines from visit prescription
     useEffect(() => {
-        const visitId = sp.get('visit_id')
         if (!visitId) return
 
         const loadPrescription = async () => {
@@ -139,10 +142,22 @@ export default function NewBillPage() {
                 const data = await res.json()
                 if (!data.success || !data.data) return
 
-                const meds: Array<{ medicine_id?: string | null; name?: string }> = data.data.medicines ?? []
-                if (meds.length === 0) return
+                if (!(data.data.medicines ?? []).length) return
 
-                const ids = [...new Set(meds.map(m => m.medicine_id).filter((x): x is string => !!x))]
+                // Match prescription lines to the catalogue (direct links, exact names, then AI if enabled).
+                const mr = await fetch('/api/ai/rx-match', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ visit_id: visitId }),
+                })
+                const mj = await mr.json()
+                if (!mj.success) return
+                const suggestions: Array<{
+                    prescribed: string; catalogue_id: string | null; suggested_quantity: number | null
+                    source: 'linked' | 'name' | 'ai' | 'none'
+                }> = mj.data.suggestions ?? []
+
+                const ids = [...new Set(suggestions.map(x => x.catalogue_id).filter((x): x is string => !!x))]
                 let catalogueById = new Map<string, CatalogueItem>()
                 if (ids.length > 0) {
                     const cr = await fetch(`/api/catalogue?ids=${ids.join(',')}&per_page=100`)
@@ -152,13 +167,21 @@ export default function NewBillPage() {
 
                 const matched: BillLine[] = []
                 const unmatched: string[] = []
-                for (const m of meds) {
-                    const item = m.medicine_id ? catalogueById.get(m.medicine_id) : undefined
-                    if (!item) { unmatched.push(m.name ?? 'Unnamed medicine'); continue }
-                    matched.push(lineFromCatalogue(item))
+                for (const sug of suggestions) {
+                    const item = sug.catalogue_id ? catalogueById.get(sug.catalogue_id) : undefined
+                    if (!item || sug.source === 'none') { unmatched.push(sug.prescribed); continue }
+                    const qty = sug.suggested_quantity ?? 1
+                    matched.push({
+                        ...lineFromCatalogue(item),
+                        quantity: qty,
+                        ...calcLine(qty, item.base_price, item.gst_applicable, item.gst_rate),
+                        rx_source: sug.source,
+                        rx_prescribed: sug.prescribed,
+                    })
                 }
                 if (matched.length) setLines(prev => [...prev, ...matched])
                 setRxUnmatched(unmatched)
+                setRxAiUsed(Boolean(mj.data.ai_used))
                 setPrescriptionPreloaded(true)
             } catch {
                 // Silent fail — prescription pre-population is optional
@@ -166,7 +189,7 @@ export default function NewBillPage() {
         }
 
         loadPrescription()
-    }, [sp])
+    }, [visitId])
 
     // Close cat dropdown on outside click
     useEffect(() => {
@@ -443,7 +466,9 @@ export default function NewBillPage() {
                             >
                                 <Info className="w-4 h-4 mt-0.5 shrink-0" style={{ color: '#3B82F6' }} />
                                 <span style={{ flex: 1 }}>
-                                    Medicines from the visit prescription were added at catalogue prices. Check quantities before creating the bill.
+                                    Medicines from the visit prescription were added at catalogue prices, with quantities worked out from
+                                    dose, frequency and duration where stated. Check every line before creating the bill.
+                                    {rxAiUsed && ' Lines marked "AI match" were matched by AI — confirm they are the right product.'}
                                     {rxUnmatched.length > 0 && (
                                         <span className="block mt-1" style={{ color: '#9A3412' }}>
                                             Not in the catalogue, add manually if dispensed: {rxUnmatched.join(', ')}
@@ -535,6 +560,11 @@ export default function NewBillPage() {
                                                 <td className="px-3 py-2.5">
                                                     <p className="text-sm font-medium">{l.name}</p>
                                                     <p className="text-xs" style={{ color: 'rgba(44,44,44,0.4)' }}>{l.unit}</p>
+                                                    {l.rx_source === 'ai' && (
+                                                        <p className="text-xs mt-0.5" style={{ color: '#9A3412' }}>
+                                                            AI match for &ldquo;{l.rx_prescribed}&rdquo; — please confirm
+                                                        </p>
+                                                    )}
                                                     {l.track_stock && l.current_stock !== undefined && l.quantity > l.current_stock && (
                                                         <p className="text-xs mt-1 flex items-center gap-1" style={{ color: l.current_stock === 0 ? '#C0392B' : 'var(--color-gold-600)' }}>
                                                             ⚠️ {l.current_stock === 0 ? 'Out of stock — proceed with caution' : `Only ${l.current_stock} in stock — you are billing ${l.quantity}`}

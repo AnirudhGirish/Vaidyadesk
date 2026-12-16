@@ -157,3 +157,28 @@ end $$;
 select pg_temp.expect_error($$update patients set full_name = 'x'$$, 'permission denied');
 select pg_temp.expect_error($$select record_payment(gen_random_uuid(), 1, 'cash', null, 'payment', null, null)$$, 'permission denied');
 reset role;
+
+-- AI usage log: service role writes, anon cannot read, feature is constrained
+do $$
+begin
+  insert into public.ai_usage_logs (feature, model, ok) values ('recap', 'test-model', true);
+  perform pg_temp.expect_error($q$insert into public.ai_usage_logs (feature, model, ok) values ('free_text', 'm', true)$q$, 'check');
+end $$;
+set role anon;
+do $$ begin
+  perform pg_temp.expect_error($q$select count(*) from public.ai_usage_logs$q$, 'permission denied');
+end $$;
+reset role;
+
+-- update_bill keeps line items in step and recomputes status
+do $$
+declare v_bill uuid; v jsonb;
+begin
+  select id into v_bill from public.bills where not is_cancelled order by created_at limit 1;
+  v := public.update_bill(v_bill, jsonb_build_object(
+         'discount_type', 'flat', 'discount_value', 1, 'discount_amount', 1,
+         'bill_items', jsonb_build_array(jsonb_build_object('name', 'Edited line', 'line_total', 1))),
+       null);
+  if (v->'bill_items'->0->>'name') <> 'Edited line' then raise exception 'bill_items not updated: %', v->'bill_items'; end if;
+  if jsonb_array_length(v->'bill_items') <> 1 then raise exception 'bill_items length wrong'; end if;
+end $$;

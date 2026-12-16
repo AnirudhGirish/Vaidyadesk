@@ -35,7 +35,9 @@ export async function POST(request: NextRequest) {
 
   const db = createServiceClient();
 
-  const { data: existing } = await db.from("profiles").select("id, is_active").eq("email", email).maybeSingle();
+  // Case-insensitive: accounts created before emails were normalised may be mixed case.
+  const pattern = email.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const { data: existing } = await db.from("profiles").select("id, is_active").ilike("email", pattern).limit(1).maybeSingle();
   if (existing) {
     const p = existing as { id: string; is_active: boolean };
     if (p.is_active) return errorResponse(ErrorCodes.CONFLICT, "This person already has access", 409);

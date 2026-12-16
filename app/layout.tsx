@@ -27,6 +27,9 @@ const dmMono = DM_Mono({
   display: 'swap',
 })
 
+// Branding comes from the database and can change at any time.
+export const dynamic = 'force-dynamic'
+
 export async function generateMetadata(): Promise<Metadata> {
   const b = await getPublicBranding()
   const name = b.clinic_name && b.clinic_name !== 'My Clinic' ? b.clinic_name : PRODUCT_NAME

@@ -32,7 +32,12 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 .kilocodemodes
+
+# database backups contain patient records
+/backups
+*.dump
 
 # vercel
 .vercel

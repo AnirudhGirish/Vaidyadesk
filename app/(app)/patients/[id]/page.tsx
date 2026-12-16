@@ -1,3 +1,4 @@
+import { PatientRecapCard } from '@/components/ai/PatientRecapCard'
 import { notFound } from 'next/navigation'
 import { appOrigin } from '@/lib/server/origin'
 import Link from 'next/link'
@@ -141,6 +142,8 @@ export default async function PatientProfilePage({ params }: PageProps) {
                     </div>
                 </div>
             </div>
+
+            {isDoctor && <PatientRecapCard patientId={patient.id} />}
 
             {/* Tabs */}
             <PatientTabs

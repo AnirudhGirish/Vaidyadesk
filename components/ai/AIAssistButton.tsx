@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { Sparkles, Check, X, RotateCcw } from 'lucide-react'
+import { useAIEnabled } from './useAIStatus'
 
 type AIMode =
     | 'chief_complaint'
@@ -17,6 +18,7 @@ interface AIAssistButtonProps {
     onAccept: (enhanced: string) => void
     context?: {
         patient_age?: number
+        patient_id?: string
         patient_gender?: string
         prakriti?: string
     }
@@ -24,6 +26,7 @@ interface AIAssistButtonProps {
 }
 
 export function AIAssistButton({ value, mode, onAccept, context, className }: AIAssistButtonProps) {
+    const aiEnabled = useAIEnabled()
     const [state, setState] = useState<'idle' | 'loading' | 'preview'>('idle')
     const [enhanced, setEnhanced] = useState('')
     const [error, setError] = useState('')
@@ -53,7 +56,7 @@ export function AIAssistButton({ value, mode, onAccept, context, className }: AI
             const data = await response.json()
 
             if (!data.success) {
-                setError('AI unavailable — try again')
+                setError(data.error?.message ?? 'AI unavailable — try again')
                 setState('idle')
                 return
             }
@@ -153,6 +156,8 @@ export function AIAssistButton({ value, mode, onAccept, context, className }: AI
             </div>
         )
     }
+
+    if (!aiEnabled) return null
 
     return (
         <div className={`flex items-center gap-2 ${className ?? ''}`}>

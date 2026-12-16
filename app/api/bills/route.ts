@@ -121,7 +121,7 @@ export async function POST(request: NextRequest) {
       patient_id: input.patient_id,
       visit_id: input.visit_id ?? null,
       bill_date: input.bill_date ?? null,
-      bill_items: bill.lines,
+      bill_items: bill.lines.map((l, i) => ({ ...l, is_package: priced.facts[i].duration_type === "package" })),
       subtotal: bill.subtotal,
       discount_type: input.discount_type,
       discount_value: input.discount_value,

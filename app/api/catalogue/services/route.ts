@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/middleware/auth";
+import { createAuditLog } from "@/lib/utils/audit";
 import { requireRole } from "@/lib/middleware/role";
 import { createServiceClient } from "@/lib/supabase/server";
 import {
@@ -100,5 +101,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  return successResponse(data as CatalogueService, undefined, 201);
+  const created = data as CatalogueService;
+  await createAuditLog(auth, "catalogue_services", created.id, "create", null, created as unknown as Record<string, unknown>);
+  return successResponse(created, undefined, 201);
 }

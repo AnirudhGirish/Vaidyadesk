@@ -7,6 +7,10 @@ import {
   ErrorCodes,
 } from "@/lib/utils/response";
 import { z } from "zod";
+import { createServiceClient } from "@/lib/supabase/server";
+import { generate } from "@/lib/ai/gemini";
+import { requireAI, aiErrorResponse } from "@/lib/ai/guard";
+import { redact } from "@/lib/ai/privacy";
 
 const enhanceSchema = z.object({
   text: z.string().min(1).max(2000),
@@ -23,7 +27,8 @@ const enhanceSchema = z.object({
     .object({
       patient_age: z.number().optional(),
       patient_gender: z.string().optional(),
-      prakriti: z.string().optional(),
+      prakriti: z.string().max(200).optional(),
+      patient_id: z.string().uuid().optional(),
     })
     .optional(),
 });
@@ -85,20 +90,10 @@ Write professionally for clinical records. 4-8 sentences. Return only the plan.`
 export async function POST(request: NextRequest) {
   const auth = await requireAuth();
   if (auth instanceof Response) return auth;
-
   const roleCheck = requireDoctor(auth);
   if (roleCheck) return roleCheck;
-
-  // Check API key
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    console.error("GEMINI_API_KEY not configured");
-    return errorResponse(
-      ErrorCodes.INTERNAL_ERROR,
-      "AI service not configured",
-      503,
-    );
-  }
+  const blocked = await requireAI(auth);
+  if (blocked) return blocked;
 
   let body: unknown;
   try {
@@ -109,75 +104,35 @@ export async function POST(request: NextRequest) {
 
   const validation = enhanceSchema.safeParse(body);
   if (!validation.success) {
-    return errorResponse(
-      ErrorCodes.VALIDATION_ERROR,
-      "Invalid request",
-      422,
-      validation.error.flatten().fieldErrors,
-    );
+    return errorResponse(ErrorCodes.VALIDATION_ERROR, "Invalid request", 422, validation.error.flatten().fieldErrors);
   }
-
   const { text, mode, context } = validation.data;
 
-  // Build user prompt with optional context
-  let userPrompt = text;
-  if (context) {
-    const parts: string[] = [];
-    if (context.patient_age) parts.push(`Patient age: ${context.patient_age}`);
-    if (context.patient_gender) parts.push(`Gender: ${context.patient_gender}`);
-    if (context.prakriti) parts.push(`Prakriti: ${context.prakriti}`);
-    if (parts.length > 0) {
-      userPrompt = `[Context: ${parts.join(", ")}]\n\nDoctor's notes: ${text}`;
-    }
+  // Strip identifiers; if the patient is known, their name is replaced too.
+  let names: string[] = [];
+  if (context?.patient_id) {
+    const { data } = await createServiceClient().from("patients").select("full_name").eq("id", context.patient_id).maybeSingle();
+    if (data) names = [(data as { full_name: string }).full_name];
   }
 
+  const parts: string[] = [];
+  if (context?.patient_age) parts.push(`Patient age: ${context.patient_age}`);
+  if (context?.patient_gender) parts.push(`Gender: ${context.patient_gender}`);
+  if (context?.prakriti) parts.push(`Prakriti: ${redact(context.prakriti)}`);
+  const notes = redact(text, names);
+  const userPrompt = parts.length ? `[Context: ${parts.join(", ")}]\n\nDoctor's notes: ${notes}` : notes;
+
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [{ text: `${systemPrompts[mode]}\n\n${userPrompt}` }],
-            },
-          ],
-          generationConfig: {
-            maxOutputTokens: 1024,
-            temperature: 0.4,
-          },
-        }),
-      },
-    );
-
-    if (!response.ok) {
-      console.error("Gemini API error:", response.status);
-      return errorResponse(
-        ErrorCodes.INTERNAL_ERROR,
-        "AI service unavailable",
-        503,
-      );
-    }
-
-    const data = await response.json();
-    const enhanced = data.candidates?.[0]?.content?.parts?.[0]?.text;
-
-    if (!enhanced) {
-      return errorResponse(
-        ErrorCodes.INTERNAL_ERROR,
-        "AI returned empty response",
-        503,
-      );
-    }
-
+    const { text: enhanced } = await generate({
+      feature: "enhance",
+      actorId: auth.userId,
+      system: `${systemPrompts[mode]}\n\nThe notes may contain placeholders like [phone] or "the patient"; keep them as they are and never invent names, numbers or facts.`,
+      prompt: userPrompt,
+      maxOutputTokens: 1024,
+      temperature: 0.4,
+    });
     return successResponse({ enhanced, mode });
-  } catch (error) {
-    console.error("AI enhance error:", error);
-    return errorResponse(
-      ErrorCodes.INTERNAL_ERROR,
-      "AI service unavailable",
-      503,
-    );
+  } catch (e) {
+    return aiErrorResponse(e);
   }
 }

@@ -486,6 +486,8 @@ begin
     discount_amount = coalesce((p_fields->>'discount_amount')::numeric, discount_amount),
     total_amount    = coalesce((p_fields->>'total_amount')::numeric, total_amount),
     gst_breakdown   = coalesce(p_fields->'gst_breakdown', gst_breakdown),
+    bill_items      = case when jsonb_typeof(p_fields->'bill_items') = 'array'
+                           then array(select jsonb_array_elements(p_fields->'bill_items')) else bill_items end,
     notes           = case when p_fields ? 'notes' then nullif(p_fields->>'notes', '') else notes end,
     updated_by      = p_actor
   where id = p_bill_id returning * into v_new;
