@@ -5,7 +5,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { successResponse, errorResponse, ErrorCodes } from "@/lib/utils/response";
 import { generate, aiConfigured } from "@/lib/ai/gemini";
 import { requireAI } from "@/lib/ai/guard";
-import { matchByName, suggestQuantity } from "@/lib/ai/rx";
+import { isPackUnit, matchByName, suggestQuantity } from "@/lib/ai/rx";
 import { getClinicSettings } from "@/lib/clinic/settings";
 
 const Body = z.object({ visit_id: z.string().uuid() });
@@ -58,7 +58,8 @@ export async function POST(request: NextRequest) {
       catalogue_id: hit?.id ?? null,
       catalogue_name: hit?.name ?? null,
       unit_price: hit ? Number(hit.price_per_unit) : null,
-      suggested_quantity: qty,
+      // A tablet count is not a strip or bottle count: leave those for staff.
+      suggested_quantity: hit && isPackUnit(hit.unit) ? null : qty,
       source: linked ? "linked" : hit ? "name" : "none",
     };
   });
@@ -114,6 +115,7 @@ missing dosage-form words). If several could match or none do, return null. Resp
           target.catalogue_id = hit.id;
           target.catalogue_name = hit.name;
           target.unit_price = Number(hit.price_per_unit);
+          if (isPackUnit(hit.unit)) target.suggested_quantity = null;
           target.source = "ai";
         }
       } catch (e) {

@@ -414,6 +414,9 @@
     background: var(--color-warm-100);
     padding: 2px 8px;
     border-radius: 4px;
+    /* Keep IDs like PT-2026-00017 on one line on narrow screens. */
+    white-space: nowrap;
+    display: inline-block;
   }
 
   .animate-fade-in {

@@ -27,11 +27,25 @@ const PER_DAY: Record<string, number> = {
   od: 1, qd: 1, hs: 1, bd: 2, bid: 2, tds: 3, tid: 3, qid: 4, qds: 4,
 };
 
+/** A dose given as an amount ("10 ml", "1 tsp", "2 drops") rather than a count of units. */
+const MEASURED_DOSE = /\d\s*(?:ml|mls|l|mg|mcg|µg|g|gm|gms|grams?|tsp|teaspoons?|tbsp|tablespoons?|spoons?|drops?|puffs?|units?|iu|%)\b/i;
+
+/** Catalogue units sold as a pack, where a dose count does not map to what is dispensed. */
+const PACK_UNITS = /\b(?:strips?|bottles?|tubes?|box(?:es)?|packs?|packets?|jars?|vials?|kits?|courses?|cans?|inhalers?)\b/i;
+
+/** True when a catalogue item's unit is a pack (strip, bottle, tube…) rather than a single dose unit. */
+export function isPackUnit(unit?: string | null): boolean {
+  return !!unit && PACK_UNITS.test(unit);
+}
+
 /**
  * Units to dispense from dosage × frequency × duration when all three are
  * clearly stated ("2 tabs", "BD" / "1-0-1", "15 days"). Otherwise null.
+ * Measured doses ("10 ml", "1 tsp") return null: those are dispensed by the
+ * bottle or tube, so staff enter the quantity themselves.
  */
 export function suggestQuantity(dosage?: string | null, frequency?: string | null, duration?: string | null): number | null {
+  if (MEASURED_DOSE.test(dosage ?? "")) return null;
   const perDose = Number((dosage ?? "").match(/(\d+(?:\.\d+)?)/)?.[1] ?? NaN);
   const f = (frequency ?? "").toLowerCase().trim();
   let perDay: number | null = null;

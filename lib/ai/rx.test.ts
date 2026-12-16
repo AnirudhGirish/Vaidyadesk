@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchByName, normalizeName, suggestQuantity } from "./rx";
+import { isPackUnit, matchByName, normalizeName, suggestQuantity } from "./rx";
 
 const cat = [
   { id: "1", name: "Ashwagandha Churna" },
@@ -33,5 +33,18 @@ describe("suggestQuantity", () => {
     expect(suggestQuantity("5 ml", "as needed", "15 days")).toBeNull();
     expect(suggestQuantity(null, "BD", "15 days")).toBeNull();
     expect(suggestQuantity("1", "BD", "until better")).toBeNull();
+  });
+  it("does not multiply measured doses such as syrups and drops", () => {
+    expect(suggestQuantity("10 ml", "TDS", "5 days")).toBeNull();
+    expect(suggestQuantity("1 tsp", "BD", "7 days")).toBeNull();
+    expect(suggestQuantity("2 drops", "QID", "5 days")).toBeNull();
+    expect(suggestQuantity("1 tablet", "OD", "5 days")).toBe(5);
+  });
+});
+
+describe("isPackUnit", () => {
+  it("recognises pack units", () => {
+    for (const u of ["strip", "Bottle", "tube", "box", "pack of 10"]) expect(isPackUnit(u)).toBe(true);
+    for (const u of ["tablet", "capsule", "sachet", "session", null, ""]) expect(isPackUnit(u)).toBe(false);
   });
 });
