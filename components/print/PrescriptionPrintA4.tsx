@@ -1,3 +1,5 @@
+import { stripMarkdown } from '@/lib/utils/format'
+
 export interface MedicineItem {
     medicine_id?: string;
     name: string;
@@ -26,6 +28,8 @@ export interface PrescriptionPrintData {
     doctor: {
         full_name: string;
         signature_url?: string;
+        qualification?: string;
+        registration_number?: string;
     };
 }
 
@@ -85,7 +89,7 @@ export function PrescriptionPrintA4({ prescription, clinic }: { prescription: Pr
                 {prescription.chief_complaint && (
                     <div>
                         <p style={{ fontSize: '6.5pt', fontFamily: 'Arial, sans-serif', textTransform: 'uppercase', letterSpacing: '1.5px', color: '#888', margin: '0 0 3px' }}>Chief Complaint</p>
-                        <p style={{ fontSize: '9pt', fontStyle: 'italic', color: '#444', margin: 0 }}>{prescription.chief_complaint}</p>
+                        <p style={{ fontSize: '9pt', fontStyle: 'italic', color: '#444', margin: 0 }}>{stripMarkdown(prescription.chief_complaint)}</p>
                     </div>
                 )}
             </div>
@@ -124,7 +128,7 @@ export function PrescriptionPrintA4({ prescription, clinic }: { prescription: Pr
                                     <td style={{ padding: '8px 8px 8px 0', fontSize: '9pt', color: '#444', fontFamily: 'Arial, sans-serif' }}>{med.dosage ?? '—'}</td>
                                     <td style={{ padding: '8px 8px 8px 0', fontSize: '9pt', color: '#444', fontFamily: 'Arial, sans-serif' }}>{med.frequency ?? '—'}</td>
                                     <td style={{ padding: '8px 8px 8px 0', fontSize: '9pt', color: '#444', fontFamily: 'Arial, sans-serif' }}>{med.duration ?? '—'}</td>
-                                    <td style={{ padding: '8px 0', fontSize: '8.5pt', color: '#666', fontStyle: 'italic', fontFamily: 'Arial, sans-serif' }}>{med.instructions ?? ''}</td>
+                                    <td style={{ padding: '8px 0', fontSize: '8.5pt', color: '#666', fontStyle: 'italic', fontFamily: 'Arial, sans-serif' }}>{stripMarkdown(med.instructions ?? '')}</td>
                                 </tr>
                             ))}
                         </tbody>
@@ -137,25 +141,23 @@ export function PrescriptionPrintA4({ prescription, clinic }: { prescription: Pr
                 {prescription.treatment_notes && (
                     <div style={{ marginBottom: 14, padding: '10px 14px', background: '#FAF8F5', borderLeft: '3px solid #1A3D2B', borderRadius: '0 4px 4px 0' }}>
                         <p style={{ fontSize: '7pt', fontFamily: 'Arial, sans-serif', textTransform: 'uppercase', letterSpacing: '1px', color: '#888', margin: '0 0 5px' }}>Treatment Notes</p>
-                        <p style={{ fontSize: '9pt', color: '#333', margin: 0, whiteSpace: 'pre-wrap' }}>{prescription.treatment_notes}</p>
+                        <p style={{ fontSize: '9pt', color: '#333', margin: 0, whiteSpace: 'pre-wrap' }}>{stripMarkdown(prescription.treatment_notes)}</p>
                     </div>
                 )}
 
-                {/* Advice row */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
-                    {prescription.diet_advice && (
-                        <div style={{ padding: '10px 14px', background: '#F0F5F2', borderRadius: 6 }}>
-                            <p style={{ fontSize: '7pt', fontFamily: 'Arial, sans-serif', textTransform: 'uppercase', letterSpacing: '1px', color: '#2D6A4F', margin: '0 0 5px', fontWeight: 700 }}>🌿 Diet Advice</p>
-                            <p style={{ fontSize: '8.5pt', color: '#333', margin: 0, whiteSpace: 'pre-wrap' }}>{prescription.diet_advice}</p>
-                        </div>
-                    )}
-                    {prescription.lifestyle_advice && (
-                        <div style={{ padding: '10px 14px', background: '#FFF8E1', borderRadius: 6 }}>
-                            <p style={{ fontSize: '7pt', fontFamily: 'Arial, sans-serif', textTransform: 'uppercase', letterSpacing: '1px', color: '#9A7820', margin: '0 0 5px', fontWeight: 700 }}>☀️ Lifestyle</p>
-                            <p style={{ fontSize: '8.5pt', color: '#333', margin: 0, whiteSpace: 'pre-wrap' }}>{prescription.lifestyle_advice}</p>
-                        </div>
-                    )}
-                </div>
+                {/* Advice row — stacked vertically */}
+                {prescription.diet_advice && (
+                    <div style={{ marginBottom: 10, padding: '10px 14px', background: '#F0F5F2', borderRadius: 6 }}>
+                        <p style={{ fontSize: '7pt', fontFamily: 'Arial, sans-serif', textTransform: 'uppercase', letterSpacing: '1px', color: '#2D6A4F', margin: '0 0 5px', fontWeight: 700 }}>🌿 Diet Advice</p>
+                        <p style={{ fontSize: '8.5pt', color: '#333', margin: 0, whiteSpace: 'pre-wrap' }}>{stripMarkdown(prescription.diet_advice)}</p>
+                    </div>
+                )}
+                {prescription.lifestyle_advice && (
+                    <div style={{ marginBottom: 14, padding: '10px 14px', background: '#FFF8E1', borderRadius: 6 }}>
+                        <p style={{ fontSize: '7pt', fontFamily: 'Arial, sans-serif', textTransform: 'uppercase', letterSpacing: '1px', color: '#9A7820', margin: '0 0 5px', fontWeight: 700 }}>☀️ Lifestyle</p>
+                        <p style={{ fontSize: '8.5pt', color: '#333', margin: 0, whiteSpace: 'pre-wrap' }}>{stripMarkdown(prescription.lifestyle_advice)}</p>
+                    </div>
+                )}
 
                 {/* Follow-up */}
                 {prescription.follow_up_notes && (
@@ -183,7 +185,14 @@ export function PrescriptionPrintA4({ prescription, clinic }: { prescription: Pr
                         <div style={{ height: 50, borderBottom: '1.5px solid #1A3D2B', marginBottom: 4, width: 160 }} />
                     )}
                     <p style={{ fontSize: '9pt', fontWeight: 700, margin: '3px 0 0', fontFamily: 'Arial, sans-serif' }}>Dr. {prescription.doctor.full_name}</p>
-                    <p style={{ fontSize: '7.5pt', color: '#888', margin: 0, fontFamily: 'Arial, sans-serif' }}>Ayurvedic Physician</p>
+                    <p style={{ fontSize: '7.5pt', color: '#888', margin: 0, fontFamily: 'Arial, sans-serif' }}>
+                        {prescription.doctor.qualification ?? 'Ayurvedic Physician'}
+                    </p>
+                    {prescription.doctor.registration_number && (
+                        <p style={{ fontSize: '7pt', color: '#aaa', margin: '1px 0 0', fontFamily: 'Courier, monospace' }}>
+                            Reg. No: {prescription.doctor.registration_number}
+                        </p>
+                    )}
                 </div>
             </div>
 

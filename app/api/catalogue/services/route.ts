@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
   let query = db
     .from("catalogue_services")
     .select(
-      "id, name, description, category, duration_type, package_days, base_price, gst_applicable, gst_rate, is_active, created_at",
+      "id, name, description, category, duration_type, package_days, base_price, gst_applicable, gst_rate, is_active, current_stock, low_stock_threshold, unit, track_stock, created_at",
     )
     .order("created_at", { ascending: false });
 

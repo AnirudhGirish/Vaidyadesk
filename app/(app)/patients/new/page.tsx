@@ -1,9 +1,9 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, ChevronDown, ChevronUp, User } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronUp, User, CheckCircle, Users, UserPlus } from 'lucide-react'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { Button } from '@/components/ui/Button'
@@ -29,6 +29,15 @@ export default function NewPatientPage() {
     const { toast } = useToast()
     const [showEmergency, setShowEmergency] = useState(false)
     const [phoneError, setPhoneError] = useState<string | null>(null)
+    const [registeredPatient, setRegisteredPatient] = useState<{ id: string; uhid: string; full_name: string } | null>(null)
+    const [userRole, setUserRole] = useState<string>('frontdesk')
+
+    useEffect(() => {
+        fetch('/api/auth/session')
+            .then(r => r.json())
+            .then(d => setUserRole(d.data?.role ?? 'frontdesk'))
+            .catch(() => {})
+    }, [])
 
     const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormData>({
         defaultValues: { gender: 'male', patient_type: 'new' },
@@ -59,7 +68,7 @@ export default function NewPatientPage() {
 
         const patient = json.data
         toast('success', `Patient registered — UHID: ${patient.uhid}`)
-        router.push(`/patients/${patient.id}`)
+        setRegisteredPatient({ id: patient.id, uhid: patient.uhid, full_name: patient.full_name })
     }
 
     const sectionLabel = (text: string) => (
@@ -70,6 +79,41 @@ export default function NewPatientPage() {
             <div className="flex-1 h-px" style={{ background: 'var(--color-warm-200)' }} />
         </div>
     )
+
+    // Show success state after registration
+    if (registeredPatient) {
+        return (
+            <div className="animate-fade-in max-w-lg mx-auto mt-16 text-center">
+                <div className="w-20 h-20 rounded-full mx-auto mb-6 flex items-center justify-center" style={{ background: 'var(--color-forest-50)' }}>
+                    <CheckCircle className="w-10 h-10" style={{ color: 'var(--color-forest-600)' }} />
+                </div>
+                <h2 className="text-2xl font-semibold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)' }}>
+                    Patient Registered
+                </h2>
+                <p className="text-sm mb-2" style={{ color: 'rgba(44,44,44,0.7)' }}>
+                    <strong>{registeredPatient.full_name}</strong>
+                </p>
+                <p className="text-sm mb-8" style={{ color: 'rgba(44,44,44,0.4)', fontFamily: 'var(--font-mono)' }}>
+                    UHID: {registeredPatient.uhid}
+                </p>
+                <div className="flex gap-3 justify-center flex-wrap">
+                    <Button variant="gold" onClick={() => router.push(`/patients/${registeredPatient.id}`)} icon={<UserPlus className="w-4 h-4" />}>
+                        View Patient Profile
+                    </Button>
+                    <Button variant="secondary" onClick={() => router.push(userRole === 'doctor' ? '/doctor/queue' : '/frontdesk/queue')} icon={<Users className="w-4 h-4" />}>
+                        Add to Today&apos;s Queue
+                    </Button>
+                </div>
+                <button
+                    onClick={() => setRegisteredPatient(null)}
+                    className="text-xs mt-6 block mx-auto"
+                    style={{ color: 'rgba(44,44,44,0.4)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}
+                >
+                    Register another patient
+                </button>
+            </div>
+        )
+    }
 
     return (
         <div className="animate-fade-in max-w-3xl">

@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireAuth } from "@/lib/middleware/auth";
 import { createServiceClient } from "@/lib/supabase/server";
 import {
@@ -7,6 +8,7 @@ import {
   ErrorCodes,
 } from "@/lib/utils/response";
 import { updatePatientSchema } from "@/lib/validations/patient";
+import { createAuditLog } from "@/lib/utils/audit";
 import type { Patient } from "@/types/database";
 
 interface RouteParams {
@@ -23,6 +25,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   if (auth instanceof Response) return auth;
 
   const { id } = await params;
+  if (!z.string().uuid().safeParse(id).success) {
+    return errorResponse(ErrorCodes.VALIDATION_ERROR, "Invalid ID format", 400);
+  }
   const db = createServiceClient();
 
   let query = db.from("patients").select("*").eq("id", id).single();
@@ -57,6 +62,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   if (auth instanceof Response) return auth;
 
   const { id } = await params;
+  if (!z.string().uuid().safeParse(id).success) {
+    return errorResponse(ErrorCodes.VALIDATION_ERROR, "Invalid ID format", 400);
+  }
 
   let body: unknown;
   try {
@@ -95,6 +103,13 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     }
   }
 
+  // Get current patient for audit log
+  const { data: currentPatient } = await db
+    .from("patients")
+    .select("*")
+    .eq("id", id)
+    .single();
+
   const { data: patient, error } = await db
     .from("patients")
     .update(result.data as never)
@@ -105,6 +120,16 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   if (error || !patient) {
     return errorResponse(ErrorCodes.NOT_FOUND, "Patient not found", 404);
   }
+
+  // S7 — Audit log for patient update
+  await createAuditLog(
+    auth,
+    "patients",
+    id,
+    "update",
+    currentPatient as Record<string, unknown> | null,
+    patient as Record<string, unknown>,
+  );
 
   return successResponse(patient as Patient);
 }

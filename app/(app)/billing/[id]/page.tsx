@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
+import { Breadcrumb } from '@/components/ui/Breadcrumb'
 import BillActions from './BillActions'
 
 async function fetchBill(id: string) {
@@ -90,16 +90,40 @@ export default async function BillDetailPage({ params }: PageProps) {
         <div className="animate-fade-in max-w-3xl" id="bill-printable">
             {/* Back + actions */}
             <div className="flex items-center justify-between mb-6 no-print">
-                <Link href="/billing" className="flex items-center gap-2 text-sm" style={{ color: 'rgba(44,44,44,0.5)', textDecoration: 'none' }}>
-                    <ArrowLeft className="w-4 h-4" /> All Bills
-                </Link>
+                <Breadcrumb items={[
+                    { label: 'Billing', href: '/billing' },
+                    { label: bill.bill_number },
+                ]} />
                 <BillActions
                     billId={id}
                     billNumber={bill.bill_number}
                     bill={bill}
                     clinic={{ clinic_name: clinicName, address: clinicAddress, phone: clinicPhone, gst_number: gstin }}
+                    balance={balance}
+                    paymentStatus={bill.payment_status}
                 />
             </div>
+
+            {/* Outstanding payment banner */}
+            {(bill.payment_status === 'due' || bill.payment_status === 'partial') && (
+                <div
+                    className="card mb-4 px-6 py-4 flex items-center justify-between no-print"
+                    style={{
+                        background: 'linear-gradient(135deg, #FFF8E1 0%, #FFF3CD 100%)',
+                        border: '1px solid #F0D68A',
+                        borderLeft: '4px solid var(--color-gold-500)',
+                    }}
+                >
+                    <div>
+                        <p className="font-semibold text-sm" style={{ color: '#7A5D00', fontFamily: 'var(--font-sans)' }}>
+                            {bill.payment_status === 'due' ? 'Payment Outstanding' : 'Partial Payment Received'}
+                        </p>
+                        <p className="text-xs mt-0.5" style={{ color: '#9A7820' }}>
+                            Balance: <strong style={{ fontFamily: 'var(--font-mono)' }}>₹{fmt(balance)}</strong> of ₹{fmt(bill.total_amount)}
+                        </p>
+                    </div>
+                </div>
+            )}
 
             {/* Bill Card */}
             <div className="card overflow-hidden print-card">
@@ -270,7 +294,7 @@ export default async function BillDetailPage({ params }: PageProps) {
                 {/* Footer */}
                 <div className="px-7 py-4 text-center" style={{ borderTop: '1px solid var(--color-warm-200)', background: 'var(--color-warm-50)' }}>
                     <p className="text-xs" style={{ color: 'rgba(44,44,44,0.4)', fontFamily: 'var(--font-sans)' }}>
-                        Thank you for choosing Dr. Shetty&apos;s Ayur Clinic. This is a computer-generated invoice.
+                    Thank you for choosing {clinicName}. This is a computer-generated invoice.
                     </p>
                 </div>
             </div>

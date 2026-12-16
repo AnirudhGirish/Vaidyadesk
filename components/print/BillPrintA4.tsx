@@ -3,6 +3,7 @@ interface BillItem {
     quantity: number; unit_price: number;
     gst_applicable: boolean; gst_rate: number;
     line_subtotal: number; gst_amount: number; line_total: number;
+    is_package?: boolean;
 }
 
 interface Payment {
@@ -165,7 +166,7 @@ export function BillPrintA4({ bill, clinic }: { bill: BillPrintData; clinic: Cli
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '8pt', fontFamily: 'Arial, sans-serif' }}>
                         <thead>
                             <tr style={{ color: '#666' }}>
-                                {['Rate', 'Taxable Amount', 'GST Amount'].map(h => <th key={h} style={{ padding: '3px 8px 3px 0', textAlign: 'left', fontWeight: 600 }}>{h}</th>)}
+                                {['Rate', 'Taxable Amount', 'CGST', 'SGST', 'Total GST'].map(h => <th key={h} style={{ padding: '3px 8px 3px 0', textAlign: 'left', fontWeight: 600 }}>{h}</th>)}
                             </tr>
                         </thead>
                         <tbody>
@@ -173,6 +174,8 @@ export function BillPrintA4({ bill, clinic }: { bill: BillPrintData; clinic: Cli
                                 <tr key={i}>
                                     <td style={{ padding: '3px 8px 3px 0' }}>{g.rate}%</td>
                                     <td style={{ padding: '3px 8px 3px 0', fontFamily: 'Courier, monospace' }}>₹{fmt(g.taxable_amount)}</td>
+                                    <td style={{ padding: '3px 8px 3px 0', fontFamily: 'Courier, monospace' }}>₹{fmt(g.gst_amount / 2)}</td>
+                                    <td style={{ padding: '3px 8px 3px 0', fontFamily: 'Courier, monospace' }}>₹{fmt(g.gst_amount / 2)}</td>
                                     <td style={{ padding: '3px 0', fontFamily: 'Courier, monospace' }}>₹{fmt(g.gst_amount)}</td>
                                 </tr>
                             ))}
@@ -201,6 +204,14 @@ export function BillPrintA4({ bill, clinic }: { bill: BillPrintData; clinic: Cli
                     <p style={{ fontSize: '8.5pt', color: '#555', margin: 0 }}>{bill.notes}</p>
                 </div>
             )}
+
+            {/* Authorized Signatory */}
+            <div style={{ padding: '14px 28px', borderTop: '1px solid #EDE7DC', display: 'flex', justifyContent: 'flex-end' }}>
+                <div style={{ textAlign: 'center', minWidth: 160 }}>
+                    <div style={{ height: 40, borderBottom: '1.5px solid #1A3D2B', marginBottom: 4, width: 160 }} />
+                    <p style={{ fontSize: '7.5pt', fontWeight: 600, color: '#555', margin: 0, fontFamily: 'Arial, sans-serif' }}>Authorized Signatory</p>
+                </div>
+            </div>
 
             {/* Footer */}
             <div style={{ padding: '16px 28px', borderTop: '1px solid #EDE7DC', background: '#FAF8F5', textAlign: 'center', marginTop: 'auto' }}>

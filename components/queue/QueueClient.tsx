@@ -1,8 +1,9 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { createBrowserClient } from '@supabase/ssr'
-import { Users, Plus, Clock, FileText } from 'lucide-react'
+import { Users, Plus, Clock, FileText, Receipt } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
@@ -10,6 +11,7 @@ import { useToast } from '@/components/ui/Toast'
 
 interface QueueItem {
     id: string
+    patient_id?: string
     token: number
     status: 'waiting' | 'with_doctor' | 'completed' | 'cancelled'
     chief_complaint?: string
@@ -213,14 +215,23 @@ export default function QueueClient({ role }: { role: string }) {
                                     {activeQueue.map((item, idx) => {
                                         const { variant, label } = statusBadge(item.status)
                                         return (
-                                            <tr key={item.id} style={{ borderBottom: idx < activeQueue.length - 1 ? '1px solid var(--color-warm-100)' : 'none' }}>
+                                            <tr
+                                                key={item.id}
+                                                onClick={() => router.push(`/visits/${item.id}`)}
+                                                className="cursor-pointer transition-colors"
+                                                style={{ borderBottom: idx < activeQueue.length - 1 ? '1px solid var(--color-warm-100)' : 'none' }}
+                                                onMouseEnter={e => (e.currentTarget.style.background = 'rgba(26,61,43,0.03)')}
+                                                onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+                                            >
                                                 <td className="px-5 py-3.5">
                                                     <span className="font-semibold text-lg" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-forest-700)' }}>
                                                         {String(item.token ?? 0).padStart(3, '0')}
                                                     </span>
                                                 </td>
                                                 <td className="px-5 py-3.5">
-                                                    <p className="font-medium text-sm">{item.patients?.full_name ?? '—'}</p>
+                                                    <Link href={`/visits/${item.id}`} className="font-medium text-sm hover:text-[var(--color-forest-700)] transition-colors" style={{ textDecoration: 'none', color: 'inherit' }} onClick={e => e.stopPropagation()}>
+                                                        {item.patients?.full_name ?? '—'}
+                                                    </Link>
                                                     {item.patients?.uhid && <span className="uhid mt-1">{item.patients.uhid}</span>}
                                                 </td>
                                                 <td className="px-5 py-3.5">
@@ -241,7 +252,7 @@ export default function QueueClient({ role }: { role: string }) {
                                                         ) : label}
                                                     </Badge>
                                                 </td>
-                                                <td className="px-5 py-3.5">
+                                                <td className="px-5 py-3.5" onClick={e => e.stopPropagation()}>
                                                     <div className="flex gap-2 flex-wrap">
                                                         {item.status === 'waiting' && (
                                                             <button
@@ -290,7 +301,9 @@ export default function QueueClient({ role }: { role: string }) {
                                                 <span className="font-semibold text-lg" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-forest-700)' }}>#{String(item.token ?? 0).padStart(3, '0')}</span>
                                                 <Badge variant={variant}>{label}</Badge>
                                             </div>
-                                            <p className="font-medium text-sm">{item.patients?.full_name}</p>
+                                            <Link href={`/visits/${item.id}`} className="font-medium text-sm block" style={{ textDecoration: 'none', color: 'inherit' }}>
+                                                {item.patients?.full_name}
+                                            </Link>
                                             <p className="text-xs" style={{ color: 'rgba(44,44,44,0.5)' }}>{item.chief_complaint ?? '—'}</p>
                                             <div className="flex gap-2 pt-1">
                                                 {item.status === 'waiting' && (
@@ -299,6 +312,9 @@ export default function QueueClient({ role }: { role: string }) {
                                                 {item.status === 'with_doctor' && (
                                                     <button onClick={() => handleUpdateStatus(item.id, 'completed')} className="btn-primary text-xs px-3 py-1.5">{role === 'doctor' ? 'Done' : 'Complete'}</button>
                                                 )}
+                                                <Link href={`/visits/${item.id}`} className="text-xs flex items-center gap-1" style={{ color: 'var(--color-forest-600)', textDecoration: 'none', fontFamily: 'var(--font-sans)' }}>
+                                                    Open Consultation →
+                                                </Link>
                                             </div>
                                         </div>
                                     )
@@ -315,44 +331,66 @@ export default function QueueClient({ role }: { role: string }) {
                                 <table className="w-full hidden md:table">
                                     <tbody>
                                         {completedQueue.map((item, idx) => (
-                                            <tr key={item.id} style={{ borderBottom: idx < completedQueue.length - 1 ? '1px solid var(--color-warm-100)' : 'none', opacity: 0.6 }}>
+                                            <tr key={item.id} style={{ borderBottom: idx < completedQueue.length - 1 ? '1px solid var(--color-warm-100)' : 'none', opacity: 0.7 }}>
                                                 <td className="px-5 py-3">
                                                     <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-forest-700)', fontSize: '0.95rem' }}>
                                                         {String(item.token ?? 0).padStart(3, '0')}
                                                     </span>
                                                 </td>
                                                 <td className="px-5 py-3">
-                                                    <p className="font-medium text-sm">{item.patients?.full_name ?? '—'}</p>
+                                                    <Link href={`/visits/${item.id}`} className="font-medium text-sm hover:text-[var(--color-forest-700)]" style={{ textDecoration: 'none', color: 'inherit' }}>
+                                                        {item.patients?.full_name ?? '—'}
+                                                    </Link>
                                                     {item.patients?.uhid && <span className="uhid">{item.patients.uhid}</span>}
                                                 </td>
                                                 <td className="px-5 py-3 text-sm" style={{ color: 'rgba(44,44,44,0.5)' }}>{item.chief_complaint ?? '—'}</td>
-                                                <td className="px-5 py-3" colSpan={role === 'doctor' ? 2 : 3}>
+                                                <td className="px-5 py-3">
                                                     <Badge variant="green">Completed</Badge>
                                                 </td>
-                                                {role === 'doctor' && (
-                                                    <td className="px-5 py-3">
-                                                        <button
-                                                            onClick={() => router.push(`/visits/${item.id}`)}
-                                                            className="text-xs flex items-center gap-1"
-                                                            style={{ color: 'var(--color-gold-500)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}
-                                                        >
-                                                            <FileText className="w-3.5 h-3.5" /> View Rx
-                                                        </button>
-                                                    </td>
-                                                )}
+                                                <td className="px-5 py-3">
+                                                    <div className="flex gap-2">
+                                                        {role === 'doctor' && (
+                                                            <button
+                                                                onClick={() => router.push(`/visits/${item.id}`)}
+                                                                className="text-xs flex items-center gap-1"
+                                                                style={{ color: 'var(--color-gold-500)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}
+                                                            >
+                                                                <FileText className="w-3.5 h-3.5" /> View Rx
+                                                            </button>
+                                                        )}
+                                                        {role !== 'doctor' && item.patient_id && (
+                                                            <Link
+                                                                href={`/billing/new?patient_id=${item.patient_id}&visit_id=${item.id}`}
+                                                                className="btn-gold text-xs px-3 py-1.5 flex items-center gap-1"
+                                                                style={{ textDecoration: 'none' }}
+                                                            >
+                                                                <Receipt className="w-3.5 h-3.5" /> Create Bill
+                                                            </Link>
+                                                        )}
+                                                    </div>
+                                                </td>
                                             </tr>
                                         ))}
                                     </tbody>
                                 </table>
                                 <div className="md:hidden divide-y" style={{ '--tw-divide-color': 'var(--color-warm-100)' } as React.CSSProperties}>
                                     {completedQueue.map(item => (
-                                        <div key={item.id} className="p-4 flex items-center gap-3" style={{ opacity: 0.6 }}>
-                                            <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-forest-700)' }}>#{String(item.token ?? 0).padStart(3, '0')}</span>
-                                            <div className="flex-1 min-w-0">
-                                                <p className="font-medium text-sm truncate">{item.patients?.full_name}</p>
-                                                <p className="text-xs" style={{ color: 'rgba(44,44,44,0.5)' }}>{item.chief_complaint ?? '—'}</p>
+                                        <div key={item.id} className="p-4 space-y-2" style={{ opacity: 0.7 }}>
+                                            <div className="flex items-center justify-between">
+                                                <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-forest-700)' }}>#{String(item.token ?? 0).padStart(3, '0')}</span>
+                                                <Badge variant="green">Done</Badge>
                                             </div>
-                                            <Badge variant="green">Done</Badge>
+                                            <Link href={`/visits/${item.id}`} className="font-medium text-sm truncate block" style={{ textDecoration: 'none', color: 'inherit' }}>{item.patients?.full_name}</Link>
+                                            <p className="text-xs" style={{ color: 'rgba(44,44,44,0.5)' }}>{item.chief_complaint ?? '—'}</p>
+                                            {role !== 'doctor' && item.patient_id && (
+                                                <Link
+                                                    href={`/billing/new?patient_id=${item.patient_id}&visit_id=${item.id}`}
+                                                    className="btn-gold text-xs px-3 py-1.5 inline-flex items-center gap-1"
+                                                    style={{ textDecoration: 'none' }}
+                                                >
+                                                    <Receipt className="w-3.5 h-3.5" /> Create Bill
+                                                </Link>
+                                            )}
                                         </div>
                                     ))}
                                 </div>

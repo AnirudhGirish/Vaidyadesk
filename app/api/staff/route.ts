@@ -1,16 +1,8 @@
 import { NextRequest } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
 import { requireAuth } from '@/lib/middleware/auth'
 import { requireRole } from '@/lib/middleware/role'
+import { createServiceClient } from '@/lib/supabase/server'
 import { successResponse, errorResponse, ErrorCodes } from '@/lib/utils/response'
-import type { Database } from '@/types/database'
-
-function adminClient() {
-    return createClient<Database>(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    )
-}
 
 /**
  * GET /api/staff
@@ -22,7 +14,8 @@ export async function GET() {
     const forbidden = requireRole(auth, 'doctor')
     if (forbidden) return forbidden
 
-    const { data, error } = await adminClient()
+    const db = createServiceClient()
+    const { data, error } = await db
         .from('profiles')
         .select('id, email, full_name, role, created_at')
         .order('created_at', { ascending: false })

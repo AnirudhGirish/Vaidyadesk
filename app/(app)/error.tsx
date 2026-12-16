@@ -23,7 +23,7 @@ export default function Error({ error, reset }: { error: Error; reset: () => voi
                 >
                     Try Again
                 </button>
-                <Link href="/doctor/dashboard" className="btn-secondary text-sm px-5 py-2" style={{ textDecoration: 'none' }}>
+                <Link href="/auth/redirect" className="btn-secondary text-sm px-5 py-2" style={{ textDecoration: 'none' }}>
                     Go to Dashboard
                 </Link>
             </div>

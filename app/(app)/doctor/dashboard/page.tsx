@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import {
     UserRound, Users, IndianRupee, AlertCircle,
-    Plus, CalendarPlus, FileText
+    Plus, CalendarPlus, FileText, Package, AlertTriangle
 } from 'lucide-react'
 import { StatCard } from '@/components/ui/StatCard'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -72,11 +72,14 @@ function calcAge(dob: string) {
 }
 
 export default async function DoctorDashboard() {
-    const [queue, patientsMeta, bills] = await Promise.all([
+    const [queue, patientsMeta, bills, lowStockData] = await Promise.all([
         fetchAPI('/api/queue'),
         fetchAPI('/api/patients?per_page=1'),
         fetchAPI('/api/bills?from_date=' + new Date().toISOString().split('T')[0] + '&to_date=' + new Date().toISOString().split('T')[0] + '&per_page=100'),
+        fetchAPI('/api/stock?low_stock=true'),
     ])
+
+    const lowStockItems: Array<{ id: string; name: string; current_stock: number; unit: string; item_type: string }> = Array.isArray(lowStockData) ? lowStockData : []
 
     const today = new Date().toISOString().split('T')[0]
 
@@ -296,6 +299,46 @@ export default async function DoctorDashboard() {
                             ))}
                         </div>
                     </div>
+
+                    {/* Low Stock Alert */}
+                    {lowStockItems.length > 0 && (
+                        <div className="card p-5" style={{ borderLeft: '4px solid var(--color-gold-400)' }}>
+                            <div className="flex items-center gap-2 mb-3">
+                                <AlertTriangle className="w-4 h-4" style={{ color: 'var(--color-gold-500)' }} />
+                                <h3 className="font-semibold" style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem', color: 'var(--color-gold-600)' }}>
+                                    Low Stock Alert
+                                </h3>
+                            </div>
+                            <p className="text-sm mb-3" style={{ color: 'rgba(44,44,44,0.5)' }}>
+                                {lowStockItems.length} item{lowStockItems.length > 1 ? 's' : ''} need{lowStockItems.length === 1 ? 's' : ''} restocking
+                            </p>
+                            <div className="space-y-2 mb-3">
+                                {lowStockItems.slice(0, 5).map(item => (
+                                    <div key={item.id} className="flex items-center justify-between text-sm">
+                                        <span style={{ color: 'var(--color-charcoal)', fontFamily: 'var(--font-sans)' }}>{item.name}</span>
+                                        <span style={{
+                                            fontFamily: 'var(--font-mono)',
+                                            color: item.current_stock === 0 ? '#C0392B' : 'var(--color-gold-600)',
+                                            fontWeight: 600,
+                                        }}>
+                                            {item.current_stock === 0 ? (
+                                                <Badge variant="red">OUT</Badge>
+                                            ) : (
+                                                `${item.current_stock} left`
+                                            )}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                            <Link
+                                href="/stock"
+                                className="text-xs font-medium flex items-center gap-1 transition-colors"
+                                style={{ color: 'var(--color-gold-500)', textDecoration: 'none', fontFamily: 'var(--font-sans)' }}
+                            >
+                                View Stock Page →
+                            </Link>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>

@@ -69,3 +69,17 @@ export function formatDateTime(d: string | Date): string {
         hour: '2-digit', minute: '2-digit', hour12: true,
     })
 }
+
+/**
+ * Strip basic markdown formatting from AI-generated text.
+ * Handles **bold**, *italic*, `code`, and ## headings.
+ */
+export function stripMarkdown(text: string | null | undefined): string {
+    if (!text) return ''
+    return text
+        .replace(/\*\*(.*?)\*\*/g, '$1')
+        .replace(/\*(.*?)\*/g, '$1')
+        .replace(/`(.*?)`/g, '$1')
+        .replace(/#{1,6}\s/g, '')
+        .trim()
+}

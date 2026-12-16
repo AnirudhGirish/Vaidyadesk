@@ -1,17 +1,23 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/middleware/auth";
+import { requireRole } from "@/lib/middleware/role";
 import { createServiceClient } from "@/lib/supabase/server";
 import { successResponse, errorResponse, ErrorCodes } from "@/lib/utils/response";
 
 /**
  * GET /api/reports
  * Combined summary report used by the Reports page.
+ * Doctor only access.
  * Query params: from_date, to_date
  */
 export async function GET(request: NextRequest) {
     const auth = await requireAuth();
     if (auth instanceof Response) return auth;
+
+    // S4 — Only doctor can view reports
+    const forbidden = requireRole(auth, "doctor");
+    if (forbidden) return forbidden;
 
     const { searchParams } = new URL(request.url);
     const today = new Date().toISOString().split("T")[0];

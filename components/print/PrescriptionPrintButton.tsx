@@ -69,6 +69,8 @@ export function PrescriptionPrintButton({ visitId, visitDate, patientId }: Presc
                 doctor: {
                     full_name: session?.full_name ?? session?.email?.split('@')[0] ?? 'Doctor',
                     signature_url: session?.signature_url ?? undefined,
+                    qualification: settings?.doctor_qualification || undefined,
+                    registration_number: settings?.doctor_registration || undefined,
                 },
             }
 

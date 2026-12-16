@@ -2,14 +2,69 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
+ * Simple in-memory rate limiter for auth routes.
+ * Tracks request counts per IP with 1-minute sliding window.
+ */
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+const RATE_LIMIT_WINDOW_MS = 60_000; // 1 minute
+const RATE_LIMIT_MAX = 10; // max attempts per window
+
+function checkRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const entry = rateLimitMap.get(ip);
+
+  if (!entry || now > entry.resetAt) {
+    rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return true; // allowed
+  }
+
+  entry.count += 1;
+  return entry.count <= RATE_LIMIT_MAX;
+}
+
+// Periodic cleanup to prevent memory leaks (runs every 5 minutes)
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of rateLimitMap) {
+    if (now > entry.resetAt) {
+      rateLimitMap.delete(key);
+    }
+  }
+}, 5 * 60_000);
+
+/**
  * Next.js Middleware or proxy
  *
  * Protects routes and handles session management.
+ * - Rate-limits auth routes (S9)
+ * - Uses getUser() for server-side session verification (S10)
  * - Redirects unauthenticated users to login
  * - Returns 401 for unauthorized API requests
- * - Handles session refresh
  */
 export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+
+  // S9 — Rate limit auth POST requests (login attempts)
+  if (path.startsWith("/api/auth") && request.method === "POST") {
+    const ip =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+      request.headers.get("x-real-ip") ??
+      "unknown";
+
+    if (!checkRateLimit(ip)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "TOO_MANY_REQUESTS",
+            message: "Too many attempts, please wait",
+          },
+        },
+        { status: 429 },
+      );
+    }
+  }
+
   let response = NextResponse.next({ request: { headers: request.headers } });
 
   const supabase = createServerClient(
@@ -38,10 +93,12 @@ export async function proxy(request: NextRequest) {
     },
   );
 
+  // S10 — Use getUser() for secure server-side verification
+  // getSession() only reads the JWT without contacting auth server
   const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const path = request.nextUrl.pathname;
+    data: { user },
+  } = await supabase.auth.getUser();
+  const isAuthenticated = !!user;
 
   // Define public paths that don't require authentication
   const isPublicPath =
@@ -59,7 +116,7 @@ export async function proxy(request: NextRequest) {
   const isApiPath = path.startsWith("/api/");
 
   // Redirect to login if not authenticated and not a public path
-  if (!session && !isPublicPath) {
+  if (!isAuthenticated && !isPublicPath) {
     if (isApiPath) {
       return NextResponse.json(
         {
@@ -73,7 +130,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Redirect authenticated users away from login page
-  if (session && path === "/login") {
+  if (isAuthenticated && path === "/login") {
     return NextResponse.redirect(new URL("/auth/redirect", request.url));
   }
 

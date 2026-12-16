@@ -140,16 +140,20 @@ function LoginContent() {
         </div>
 
         <div className="w-full max-w-md">
-          <Link
-            href="/"
+          <span
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg mb-8 transition-colors text-sm font-medium"
             style={{ color: 'var(--color-forest-700)', background: 'var(--color-forest-50)' }}
             onMouseEnter={e => e.currentTarget.style.background = 'var(--color-warm-200)'}
             onMouseLeave={e => e.currentTarget.style.background = 'var(--color-forest-50)'}
           >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Home
-          </Link>
+            <Link
+              href="/"
+              style={{ color: 'inherit', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 8 }}
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back to Home
+            </Link>
+          </span>
 
           <div className="mb-10">
             <h2

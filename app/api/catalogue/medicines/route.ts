@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
   let query = db
     .from("catalogue_medicines")
     .select(
-      "id, name, type, form, unit, price_per_unit, gst_applicable, gst_rate, is_active, created_at",
+      "id, name, type, form, unit, price_per_unit, gst_applicable, gst_rate, is_active, current_stock, low_stock_threshold, track_stock, created_at",
     )
     .order("created_at", { ascending: false });
 

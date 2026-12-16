@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Phone, Mail, Plus, CalendarDays, Receipt } from 'lucide-react'
+import { Phone, Mail, Plus, CalendarDays, Receipt } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
+import { Breadcrumb } from '@/components/ui/Breadcrumb'
 import PatientTabs from './PatientTabs'
 
 async function fetchAPI(path: string) {
@@ -61,10 +62,11 @@ export default async function PatientProfilePage({ params }: PageProps) {
 
     return (
         <div className="animate-fade-in">
-            {/* Back */}
-            <Link href="/patients" className="inline-flex items-center gap-2 text-sm mb-6 transition-colors" style={{ color: 'rgba(44,44,44,0.5)', textDecoration: 'none' }}>
-                <ArrowLeft className="w-4 h-4" /> All Patients
-            </Link>
+            {/* Breadcrumb */}
+            <Breadcrumb items={[
+                { label: 'Patients', href: '/patients' },
+                { label: patient.full_name },
+            ]} />
 
             {/* Patient Card */}
             <div className="card p-6 mb-6">

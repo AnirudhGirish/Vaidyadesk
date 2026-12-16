@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { X, Save, Building2, User, Shield, BellOff, Users2, CheckCircle } from 'lucide-react'
+import { X, Save, Building2, User, Shield, BellOff, Users2, CheckCircle, PenTool, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
@@ -17,6 +17,9 @@ interface ClinicSettings {
     bill_prefix?: string
     default_gst_rate?: number
     max_frontdesk_discount?: number
+    doctor_qualification?: string
+    doctor_registration?: string
+    signature_url?: string
 }
 
 interface UserSession {
@@ -24,6 +27,7 @@ interface UserSession {
     role: string
     fullName: string
     email: string
+    signatureUrl?: string
 }
 
 const gstRateOptions = [
@@ -64,6 +68,8 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
     const [billPrefix, setBillPrefix] = useState(settings?.bill_prefix ?? '')
     const [defaultGstRate, setDefaultGstRate] = useState(String(settings?.default_gst_rate ?? 18))
     const [maxDiscount, setMaxDiscount] = useState(String(settings?.max_frontdesk_discount ?? 10))
+    const [doctorQualification, setDoctorQualification] = useState(settings?.doctor_qualification ?? '')
+    const [doctorRegistration, setDoctorRegistration] = useState(settings?.doctor_registration ?? '')
 
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -93,6 +99,8 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
                     bill_prefix: billPrefix || undefined,
                     default_gst_rate: parseFloat(defaultGstRate),
                     max_frontdesk_discount: parseFloat(maxDiscount),
+                    doctor_qualification: doctorQualification || undefined,
+                    doctor_registration: doctorRegistration || undefined,
                 }),
             })
             const json = await res.json()
@@ -141,6 +149,121 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
         } else {
             showToast('Failed to update role')
         }
+    }
+
+    // ── Signature canvas state ──────────────────
+    const canvasRef = useRef<HTMLCanvasElement>(null)
+    const [isDrawing, setIsDrawing] = useState(false)
+    const [signatureTab, setSignatureTab] = useState<'draw' | 'upload'>('draw')
+    const [signaturePreview, setSignaturePreview] = useState<string | null>(session?.signatureUrl ?? settings?.signature_url ?? null)
+    const [savingSignature, setSavingSignature] = useState(false)
+
+    const initCanvas = useCallback(() => {
+        const canvas = canvasRef.current
+        if (!canvas) return
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        ctx.strokeStyle = '#1A3D2B'
+        ctx.lineWidth = 2
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
+    }, [])
+
+    useEffect(() => {
+        if (isDoctor && signatureTab === 'draw') initCanvas()
+    }, [isDoctor, signatureTab, initCanvas])
+
+    const getPos = (e: React.MouseEvent<HTMLCanvasElement>) => {
+        const rect = canvasRef.current!.getBoundingClientRect()
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+    }
+    const getTouchPos = (e: React.TouchEvent<HTMLCanvasElement>) => {
+        const rect = canvasRef.current!.getBoundingClientRect()
+        const t = e.touches[0]
+        return { x: t.clientX - rect.left, y: t.clientY - rect.top }
+    }
+    const startDraw = (pos: { x: number; y: number }) => {
+        const ctx = canvasRef.current?.getContext('2d')
+        if (!ctx) return
+        ctx.beginPath()
+        ctx.moveTo(pos.x, pos.y)
+        setIsDrawing(true)
+    }
+    const draw = (pos: { x: number; y: number }) => {
+        if (!isDrawing) return
+        const ctx = canvasRef.current?.getContext('2d')
+        if (!ctx) return
+        ctx.lineTo(pos.x, pos.y)
+        ctx.stroke()
+    }
+
+    const clearCanvas = () => {
+        const canvas = canvasRef.current
+        if (!canvas) return
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+    }
+
+    const handleSaveSignature = async () => {
+        let dataUrl: string | null = null
+        if (signatureTab === 'draw') {
+            dataUrl = canvasRef.current?.toDataURL('image/png') ?? null
+        }
+        if (!dataUrl) { showToast('No signature to save'); return }
+
+        setSavingSignature(true)
+        try {
+            const res = await fetch('/api/settings/signature', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ signature_data: dataUrl }),
+            })
+            const json = await res.json()
+            if (!res.ok || !json.success) {
+                showToast(json.error?.message ?? 'Failed to save signature')
+                return
+            }
+            setSignaturePreview(json.data.signature_url)
+            showToast('Signature saved successfully!')
+        } catch {
+            showToast('Network error. Please try again.')
+        } finally {
+            setSavingSignature(false)
+        }
+    }
+
+    const handleUploadSignature = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0]
+        if (!file) return
+        if (file.size > 2 * 1024 * 1024) { showToast('Image must be under 2MB'); return }
+        const reader = new FileReader()
+        reader.onload = async () => {
+            const dataUrl = reader.result as string
+            setSavingSignature(true)
+            try {
+                const res = await fetch('/api/settings/signature', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ signature_data: dataUrl }),
+                })
+                const json = await res.json()
+                if (!res.ok || !json.success) {
+                    showToast(json.error?.message ?? 'Failed to upload signature')
+                    return
+                }
+                setSignaturePreview(json.data.signature_url)
+                showToast('Signature uploaded successfully!')
+            } catch {
+                showToast('Network error. Please try again.')
+            } finally {
+                setSavingSignature(false)
+            }
+        }
+        reader.readAsDataURL(file)
     }
 
     return (
@@ -254,6 +377,25 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
                         hint="Maximum discount % that frontdesk staff can apply on bills"
                     />
 
+                    <div className="grid grid-cols-2 gap-4">
+                        <Input
+                            label="Doctor Qualification"
+                            placeholder="e.g. BAMS, MD (Ayurveda)"
+                            value={doctorQualification}
+                            onChange={e => setDoctorQualification(e.target.value)}
+                            disabled={!isDoctor}
+                            hint="Printed on prescriptions"
+                        />
+                        <Input
+                            label="Doctor Registration No."
+                            placeholder="e.g. RAJ-12345"
+                            value={doctorRegistration}
+                            onChange={e => setDoctorRegistration(e.target.value)}
+                            disabled={!isDoctor}
+                            hint="Medical council registration"
+                        />
+                    </div>
+
                     {error && (
                         <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5">
                             {error}
@@ -275,6 +417,85 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
                     )}
                 </form>
             </div>
+
+            {/* Doctor Signature (doctor only) */}
+            {isDoctor && (
+                <div className="card p-6">
+                    <SectionHeader icon={PenTool} title="Doctor Signature" subtitle="Signature for prescriptions and documents" />
+
+                    {/* Existing preview */}
+                    {signaturePreview && (
+                        <div className="mb-4">
+                            <p className="text-xs font-medium mb-2" style={{ color: 'rgba(44,44,44,0.55)', fontFamily: 'var(--font-sans)' }}>Current Signature</p>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={signaturePreview} alt="Doctor Signature" className="h-16 rounded-lg" style={{ border: '1px solid var(--color-warm-200)', background: 'white', padding: 8 }} />
+                        </div>
+                    )}
+
+                    {/* Tab toggle */}
+                    <div className="flex gap-2 mb-3">
+                        {(['draw', 'upload'] as const).map(tab => (
+                            <button
+                                key={tab}
+                                onClick={() => setSignatureTab(tab)}
+                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
+                                style={{
+                                    background: signatureTab === tab ? 'var(--color-forest-50)' : 'transparent',
+                                    color: signatureTab === tab ? 'var(--color-forest-700)' : 'rgba(44,44,44,0.5)',
+                                    border: signatureTab === tab ? '1px solid var(--color-forest-200)' : '1px solid var(--color-warm-200)',
+                                    cursor: 'pointer', fontFamily: 'var(--font-sans)',
+                                }}
+                            >
+                                {tab === 'draw' ? <><PenTool className="w-3 h-3" /> Draw</> : <><Upload className="w-3 h-3" /> Upload</>}
+                            </button>
+                        ))}
+                    </div>
+
+                    {signatureTab === 'draw' ? (
+                        <div>
+                            <canvas
+                                ref={canvasRef}
+                                width={400}
+                                height={150}
+                                className="rounded-xl w-full"
+                                style={{ border: '1px solid var(--color-warm-300)', cursor: 'crosshair', maxWidth: 400, touchAction: 'none' }}
+                                onMouseDown={e => startDraw(getPos(e))}
+                                onMouseMove={e => draw(getPos(e))}
+                                onMouseUp={() => setIsDrawing(false)}
+                                onMouseLeave={() => setIsDrawing(false)}
+                                onTouchStart={e => { e.preventDefault(); startDraw(getTouchPos(e)) }}
+                                onTouchMove={e => { e.preventDefault(); draw(getTouchPos(e)) }}
+                                onTouchEnd={() => setIsDrawing(false)}
+                            />
+                            <div className="flex gap-3 mt-3">
+                                <button
+                                    onClick={clearCanvas}
+                                    className="text-xs px-3 py-1.5 rounded-lg"
+                                    style={{ border: '1px solid var(--color-warm-300)', background: 'white', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}
+                                >
+                                    Clear
+                                </button>
+                                <Button variant="primary" size="sm" loading={savingSignature} onClick={handleSaveSignature} icon={<Save className="w-3.5 h-3.5" />}>
+                                    Save Signature
+                                </Button>
+                            </div>
+                        </div>
+                    ) : (
+                        <div>
+                            <label
+                                className="flex flex-col items-center justify-center gap-2 py-8 rounded-xl cursor-pointer transition-colors"
+                                style={{ border: '2px dashed var(--color-warm-300)', background: 'var(--color-warm-50)' }}
+                            >
+                                <Upload className="w-6 h-6" style={{ color: 'rgba(44,44,44,0.3)' }} />
+                                <span className="text-sm" style={{ color: 'rgba(44,44,44,0.5)', fontFamily: 'var(--font-sans)' }}>
+                                    {savingSignature ? 'Uploading…' : 'Click to upload signature image (PNG, JPG, max 2MB)'}
+                                </span>
+                                <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleUploadSignature} />
+                            </label>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* Security */}
             <div className="card p-6">

@@ -23,6 +23,7 @@ export type AppointmentStatus =
   | "cancelled"
   | "no_show";
 export type AuditAction = "create" | "update" | "delete";
+export type StockTransactionType = "stock_in" | "bill_deduct" | "bill_refund" | "adjustment";
 
 // ============== Tables ==============
 
@@ -125,6 +126,10 @@ export interface CatalogueService {
   gst_applicable: boolean;
   gst_rate: number;
   is_active: boolean;
+  current_stock: number;
+  low_stock_threshold: number;
+  unit: string;
+  track_stock: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -140,6 +145,9 @@ export interface CatalogueMedicine {
   gst_applicable: boolean;
   gst_rate: number;
   is_active: boolean;
+  current_stock: number;
+  low_stock_threshold: number;
+  track_stock: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -265,6 +273,8 @@ export interface ClinicSettings {
   max_frontdesk_discount: number;
   bill_prefix: string;
   financial_year_start_month: number;
+  doctor_qualification: string | null;
+  doctor_registration: string | null;
   updated_at: string;
   updated_by: string | null;
 }
@@ -273,6 +283,21 @@ export interface ClinicSettings {
 export interface BillNumberSequence {
   financial_year: string;
   last_number: number;
+}
+
+export interface StockTransaction {
+  id: string;
+  item_type: "medicine" | "service";
+  item_id: string;
+  item_name: string;
+  transaction_type: StockTransactionType;
+  quantity_change: number;
+  quantity_before: number;
+  quantity_after: number;
+  bill_id: string | null;
+  notes: string | null;
+  performed_by: string;
+  created_at: string;
 }
 
 // ============== Database Schema Type ==============
@@ -290,7 +315,7 @@ export interface Database {
         Insert: Omit<Patient, "id" | "uhid" | "created_at" | "updated_at">;
         Update: Partial<Omit<Patient, "id" | "created_at" | "updated_at">>;
       };
-      patient_clinical_profile: {
+      patient_clinical_profiles: {
         Row: PatientClinicalProfile;
         Insert: Omit<
           PatientClinicalProfile,
@@ -373,6 +398,11 @@ export interface Database {
         Row: BillNumberSequence;
         Insert: BillNumberSequence;
         Update: Partial<Omit<BillNumberSequence, "financial_year">>;
+      };
+      stock_transactions: {
+        Row: StockTransaction;
+        Insert: Omit<StockTransaction, "id" | "created_at">;
+        Update: Partial<Omit<StockTransaction, "id" | "created_at">>;
       };
     };
   };

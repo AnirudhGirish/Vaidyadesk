@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AlertTriangle, Loader2 } from "lucide-react";
 
 interface SessionData {
   userId: string;
@@ -37,10 +38,9 @@ export default function AuthRedirectPage() {
         } else if (data.role === "frontdesk") {
           router.push("/frontdesk/dashboard");
         } else {
-          setError("Unknown role. Please contact support.");
+          setError("no_access");
         }
-      } catch (err) {
-        console.error("Session fetch error:", err);
+      } catch {
         router.push("/login");
       }
     }
@@ -50,23 +50,46 @@ export default function AuthRedirectPage() {
 
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="text-center">
-          <p className="text-red-600">{error}</p>
-          <button
-            onClick={() => router.push("/login")}
-            className="mt-4 rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+      <div className="min-h-screen flex items-center justify-center p-6" style={{ background: 'var(--color-warm-50)' }}>
+        <div className="text-center max-w-sm">
+          <div
+            className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-5"
+            style={{ background: '#FFF8E1', border: '1px solid #F0D68A' }}
           >
-            Return to Login
-          </button>
+            <AlertTriangle className="w-7 h-7" style={{ color: 'var(--color-gold-500)' }} />
+          </div>
+          <h2
+            className="text-2xl font-semibold mb-2"
+            style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)' }}
+          >
+            Access Error
+          </h2>
+          <p
+            className="text-sm mb-6"
+            style={{ color: 'rgba(44,44,44,0.55)', fontFamily: 'var(--font-sans)' }}
+          >
+            {error === 'no_access'
+              ? 'Your account does not have access to this system. Contact the clinic administrator.'
+              : 'Authentication failed. Please try signing in again.'}
+          </p>
+          <a
+            href="/login"
+            className="btn-primary inline-flex items-center gap-2"
+            style={{ textDecoration: 'none' }}
+          >
+            Back to Login
+          </a>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center">
-      <p>Redirecting...</p>
+    <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--color-warm-50)' }}>
+      <div className="flex items-center gap-3" style={{ color: 'rgba(44,44,44,0.5)', fontFamily: 'var(--font-sans)' }}>
+        <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--color-forest-600)' }} />
+        <p className="text-sm">Redirecting…</p>
+      </div>
     </div>
   );
 }

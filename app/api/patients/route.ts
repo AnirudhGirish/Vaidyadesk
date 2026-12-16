@@ -8,6 +8,7 @@ import {
   ErrorCodes,
 } from "@/lib/utils/response";
 import { createPatientSchema } from "@/lib/validations/patient";
+import { createAuditLog } from "@/lib/utils/audit";
 import type { PatientListResponse } from "@/types/api";
 
 /**
@@ -149,6 +150,17 @@ export async function POST(request: NextRequest) {
       500,
     );
   }
+
+  // S7 — Audit log for patient creation
+  const patientRecord = patient as { id: string; [key: string]: unknown };
+  await createAuditLog(
+    auth,
+    "patients",
+    patientRecord.id,
+    "create",
+    null,
+    patientRecord as Record<string, unknown>,
+  );
 
   return successResponse(patient, undefined, 201);
 }

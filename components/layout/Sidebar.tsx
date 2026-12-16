@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
     LayoutDashboard, Users, UserRound, CalendarDays,
-    Receipt, BookOpen, BarChart3, Settings, LogOut, ClipboardList, ShieldCheck
+    Receipt, BookOpen, BarChart3, Settings, LogOut, ClipboardList, ShieldCheck, Package
 } from 'lucide-react'
 import { VaidyaLogo } from '@/components/common/VaidyaLogo'
 import { cn } from '@/lib/utils/cn'
@@ -21,9 +21,10 @@ const doctorNav: NavItem[] = [
     { icon: ClipboardList, label: 'Treatments', href: '/treatments' },
     { icon: Users, label: 'Queue', href: '/doctor/queue' },
     { icon: CalendarDays, label: 'Appointments', href: '/appointments' },
+    { icon: BookOpen, label: 'Catalogue', href: '/catalogue' },
+    { icon: Package, label: 'Stock', href: '/stock' },
     { icon: BarChart3, label: 'Reports', href: '/reports' },
     { icon: ShieldCheck, label: 'Audit Log', href: '/audit' },
-    { icon: BookOpen, label: 'Catalogue', href: '/catalogue' },
     { icon: Settings, label: 'Settings', href: '/settings' },
 ]
 
@@ -33,6 +34,7 @@ const frontdeskNav: NavItem[] = [
     { icon: UserRound, label: 'Patients', href: '/patients' },
     { icon: CalendarDays, label: 'Appointments', href: '/appointments' },
     { icon: Receipt, label: 'Billing', href: '/billing' },
+    { icon: Package, label: 'Stock', href: '/stock' },
 ]
 
 interface SidebarProps {

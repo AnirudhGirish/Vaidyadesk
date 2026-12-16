@@ -21,7 +21,13 @@ export async function createAuthClient() {
   return createServerClient<Database>(url, anonKey, {
     cookies: {
       getAll() {
-        return cookieStore.getAll();
+        const allCookies = cookieStore.getAll();
+        return allCookies.filter((c) => {
+          if (!c.name.startsWith("sb-")) return false;
+          const isChunked = /\.[0-9]+$/.test(c.name);
+          if (!isChunked && c.value.length > 200) return false;
+          return true;
+        });
       },
       setAll(cookiesToSet) {
         try {
@@ -29,9 +35,7 @@ export async function createAuthClient() {
             cookieStore.set(name, value, options),
           );
         } catch {
-          // The `setAll` method was called from a Server Component.
-          // This can be ignored if you have middleware refreshing
-          // user sessions.
+          // Server Component context — silently ignore
         }
       },
     },

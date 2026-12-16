@@ -1,19 +1,11 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
-import { createClient } from '@supabase/supabase-js'
 import { requireAuth } from '@/lib/middleware/auth'
 import { requireRole } from '@/lib/middleware/role'
+import { createServiceClient } from '@/lib/supabase/server'
 import { successResponse, errorResponse, ErrorCodes } from '@/lib/utils/response'
-import type { Database } from '@/types/database'
 
 interface RouteParams { params: Promise<{ id: string }> }
-
-function adminClient() {
-    return createClient<Database>(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    )
-}
 
 const UpdateStaffSchema = z.object({
     role: z.enum(['doctor', 'frontdesk']),
@@ -31,6 +23,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     if (forbidden) return forbidden
 
     const { id } = await params
+    if (!z.string().uuid().safeParse(id).success) {
+        return errorResponse(ErrorCodes.VALIDATION_ERROR, 'Invalid ID format', 400)
+    }
 
     let body: unknown
     try { body = await request.json() }
@@ -39,7 +34,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     const result = UpdateStaffSchema.safeParse(body)
     if (!result.success) return errorResponse(ErrorCodes.VALIDATION_ERROR, 'Validation failed', 422)
 
-    const { data, error } = await adminClient()
+    const db = createServiceClient()
+    const { data, error } = await db
         .from('profiles')
         .update(result.data as never)
         .eq('id', id)

@@ -11,6 +11,9 @@ export const createServiceSchema = z
     base_price: z.number().positive("Base price must be positive"),
     gst_applicable: z.boolean().default(false),
     gst_rate: z.number().min(0).max(28).default(18),
+    track_stock: z.boolean().default(false),
+    low_stock_threshold: z.number().int().min(0).default(5),
+    unit: z.string().max(50).default("units"),
   })
   .refine(
     (data) => {
@@ -36,6 +39,9 @@ export const updateServiceSchema = z
     gst_applicable: z.boolean().optional(),
     gst_rate: z.number().min(0).max(28).optional(),
     is_active: z.boolean().optional(),
+    track_stock: z.boolean().optional(),
+    low_stock_threshold: z.number().int().min(0).optional(),
+    unit: z.string().max(50).optional(),
   })
   .refine(
     (data) => {
@@ -59,6 +65,8 @@ export const createMedicineSchema = z.object({
   price_per_unit: z.number().positive().optional(),
   gst_applicable: z.boolean().default(false),
   gst_rate: z.number().min(0).max(28).default(18),
+  track_stock: z.boolean().default(true),
+  low_stock_threshold: z.number().int().min(0).default(10),
 });
 
 export const updateMedicineSchema = z.object({
@@ -70,6 +78,23 @@ export const updateMedicineSchema = z.object({
   gst_applicable: z.boolean().optional(),
   gst_rate: z.number().min(0).max(28).optional(),
   is_active: z.boolean().optional(),
+  track_stock: z.boolean().optional(),
+  low_stock_threshold: z.number().int().min(0).optional(),
+});
+
+// Stock schemas
+export const stockAddSchema = z.object({
+  item_type: z.enum(["medicine", "service"]),
+  item_id: z.string().uuid(),
+  quantity: z.number().int().positive("Quantity must be positive"),
+  notes: z.string().max(500).optional(),
+});
+
+export const stockAdjustSchema = z.object({
+  item_type: z.enum(["medicine", "service"]),
+  item_id: z.string().uuid(),
+  new_quantity: z.number().int().min(0),
+  notes: z.string().min(1, "Notes required for stock adjustment").max(500),
 });
 
 // Types for use in components
@@ -77,3 +102,5 @@ export type CreateServiceInput = z.infer<typeof createServiceSchema>;
 export type UpdateServiceInput = z.infer<typeof updateServiceSchema>;
 export type CreateMedicineInput = z.infer<typeof createMedicineSchema>;
 export type UpdateMedicineInput = z.infer<typeof updateMedicineSchema>;
+export type StockAddInput = z.infer<typeof stockAddSchema>;
+export type StockAdjustInput = z.infer<typeof stockAdjustSchema>;

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
-import { createClient } from '@supabase/supabase-js'
+import { createServiceClient } from '@/lib/supabase/server'
 import type { Database } from '@/types/database'
 
 /**
@@ -50,10 +50,7 @@ export async function GET(request: NextRequest) {
     // Use service role client for profiles lookup.
     // The profiles RLS policy has infinite recursion when accessed via anon key,
     // so we bypass RLS here. This is safe — user identity is already confirmed above.
-    const adminClient = createClient<Database>(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    )
+    const adminClient = createServiceClient()
 
     const { data: profileData, error: profileError } = await adminClient
         .from('profiles')

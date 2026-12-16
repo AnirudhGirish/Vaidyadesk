@@ -354,6 +354,36 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  // Stock deduction for billed items
+  const stockWarnings: string[] = [];
+
+  for (const item of calculatedItems) {
+    // Only deduct for catalogue items with item_type
+    if (!item.item_id || !item.item_type) continue;
+
+    const itemType = item.item_type === "medicine" ? "medicine" : "service";
+
+    const { data: stockResult, error: stockError } = await (db as any).rpc(
+      "deduct_stock",
+      {
+        p_item_type: itemType,
+        p_item_id: item.item_id,
+        p_quantity: item.quantity,
+        p_bill_id: billRecord.id,
+        p_performed_by: auth.userId,
+      },
+    );
+
+    if (stockError || (stockResult && !stockResult.success)) {
+      if (stockResult?.error === "Insufficient stock") {
+        stockWarnings.push(
+          `Low stock: ${item.name} — only ${stockResult.available} available, billed ${stockResult.requested}`,
+        );
+        // Do NOT block the bill — warn only
+      }
+    }
+  }
+
   // Create audit log
   await createAuditLog(
     auth,
@@ -364,5 +394,11 @@ export async function POST(request: NextRequest) {
     billRecord as Record<string, unknown>,
   );
 
-  return successResponse(bill, undefined, 201);
+  // Include warnings in response if any
+  const responseData =
+    stockWarnings.length > 0
+      ? Object.assign({}, bill, { stockWarnings })
+      : bill;
+
+  return successResponse(responseData, undefined, 201);
 }

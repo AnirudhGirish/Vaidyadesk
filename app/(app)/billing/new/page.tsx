@@ -2,7 +2,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Plus, Trash2, Search, X } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, Search, X, Info } from 'lucide-react'
+import { AutoResizeTextarea } from '@/components/ui/AutoResizeTextarea'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
@@ -17,6 +18,11 @@ interface CatalogueItem {
     unit: string
     gst_applicable: boolean
     gst_rate: number
+    current_stock?: number
+    low_stock_threshold?: number
+    track_stock?: boolean
+    is_package?: boolean
+    package_days?: number | null
 }
 
 interface BillLine {
@@ -29,6 +35,10 @@ interface BillLine {
     unit_price: number
     gst_applicable: boolean
     gst_rate: number
+    is_package?: boolean
+    // stock
+    current_stock?: number
+    track_stock?: boolean
     // computed
     line_subtotal: number
     gst_amount: number
@@ -70,7 +80,9 @@ export default function NewBillPage() {
 
     const [paymentMode, setPaymentMode] = useState('cash')
     const [amountPaid, setAmountPaid] = useState<string>('')
+    const [paymentError, setPaymentError] = useState<string>('')
     const [submitting, setSubmitting] = useState(false)
+    const [prescriptionPreloaded, setPrescriptionPreloaded] = useState(false)
 
     // Pre-fill patient from URL
     useEffect(() => {
@@ -80,6 +92,50 @@ export default function NewBillPage() {
                 .then(r => r.json())
                 .then(j => { if (j.success) setPatient(j.data) })
         }
+    }, [sp])
+
+    // Pre-populate medicines from visit prescription
+    useEffect(() => {
+        const visitId = sp.get('visit_id')
+        if (!visitId) return
+
+        const loadPrescription = async () => {
+            try {
+                const res = await fetch(`/api/visits/${visitId}/prescription`)
+                if (!res.ok) return
+                const data = await res.json()
+                if (!data.success || !data.data) return
+
+                const prescription = data.data
+                if (prescription.medicines?.length > 0) {
+                    const draftLines: BillLine[] = prescription.medicines.map((med: {
+                        medicine_name?: string
+                        name?: string
+                        catalogue_id?: string | null
+                    }) => {
+                        const computed = calcLine(1, 0, false, 0)
+                        return {
+                            item_id: med.catalogue_id ?? crypto.randomUUID(),
+                            item_type: 'medicine' as const,
+                            name: med.medicine_name ?? med.name ?? 'Unknown Medicine',
+                            category: 'medicine',
+                            unit: 'units',
+                            quantity: 1,
+                            unit_price: 0,
+                            gst_applicable: false,
+                            gst_rate: 0,
+                            ...computed,
+                        }
+                    })
+                    setLines(prev => [...prev, ...draftLines])
+                    setPrescriptionPreloaded(true)
+                }
+            } catch {
+                // Silent fail — prescription pre-population is optional
+            }
+        }
+
+        loadPrescription()
     }, [sp])
 
     // Close cat dropdown on outside click
@@ -130,6 +186,9 @@ export default function NewBillPage() {
             unit_price: item.base_price,
             gst_applicable: item.gst_applicable,
             gst_rate: item.gst_rate,
+            is_package: item.is_package,
+            current_stock: item.current_stock,
+            track_stock: item.track_stock,
             ...computed,
         }])
         setCatSearch('')
@@ -162,12 +221,47 @@ export default function NewBillPage() {
         return 'partial'
     }
 
+    // Calculate minimum required payment based on item types
+    const minInfo = (() => {
+        let required = 0
+        const breakdown: string[] = []
+        const discountRatio = grandTotal > 0 ? discountAmt / (subtotal + totalGst) : 0
+
+        for (const l of lines) {
+            const itemTotal = l.line_subtotal
+            let req = 0
+            let label = ''
+            if (l.item_type === 'medicine') {
+                req = itemTotal
+                label = 'medicine'
+            } else if (l.is_package) {
+                req = itemTotal * 0.5
+                label = 'package (50%)'
+            } else {
+                req = itemTotal
+                label = l.category || 'service'
+            }
+            const afterDiscount = req * (1 - discountRatio)
+            if (afterDiscount > 0) {
+                breakdown.push(`${l.name}: ₹${afterDiscount.toFixed(0)} ${label}`)
+            }
+            required += afterDiscount
+        }
+        return { amount: required, breakdown }
+    })()
+    const minimumAfterDiscount = Math.min(minInfo.amount, grandTotal)
+
     const handleSubmit = async () => {
         if (!patient) { toast('error', 'Select a patient'); return }
         if (lines.length === 0) { toast('error', 'Add at least one item'); return }
-        setSubmitting(true)
 
         const paidAmt = parseFloat(amountPaid) || 0
+        if (paidAmt < minimumAfterDiscount) {
+            toast('error', `Minimum payment of ₹${minimumAfterDiscount.toFixed(2)} required`)
+            return
+        }
+
+        setSubmitting(true)
 
         const body = {
             patient_id: patient.id,
@@ -199,6 +293,10 @@ export default function NewBillPage() {
         if (res.ok) {
             const json = await res.json()
             toast('success', `Bill ${json.data.bill_number} created`)
+            // Show stock warnings as amber toasts
+            if (json.data.stockWarnings && Array.isArray(json.data.stockWarnings)) {
+                json.data.stockWarnings.forEach((w: string) => toast('warning', w))
+            }
             router.push(`/billing/${json.data.id}`)
         } else {
             const json = await res.json()
@@ -319,6 +417,28 @@ export default function NewBillPage() {
                         </h3>
 
                         {/* Catalogue search */}
+                        {prescriptionPreloaded && (
+                            <div
+                                className="flex items-start gap-3 px-4 py-3 rounded-xl text-sm mb-4"
+                                style={{
+                                    background: '#EFF6FF',
+                                    border: '1px solid #BFDBFE',
+                                    color: '#1E40AF',
+                                }}
+                            >
+                                <Info className="w-4 h-4 mt-0.5 shrink-0" style={{ color: '#3B82F6' }} />
+                                <span style={{ flex: 1 }}>
+                                    Medicines pre-filled from visit prescription. Please set prices and verify quantities before creating the bill.
+                                </span>
+                                <button
+                                    onClick={() => setPrescriptionPreloaded(false)}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#93C5FD', lineHeight: 1, padding: 0 }}
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
+                            </div>
+                        )}
+                        {/* Catalogue search */}
                         <div className="relative mb-4" ref={catRef}>
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'rgba(44,44,44,0.4)' }} />
                             <input
@@ -346,11 +466,18 @@ export default function NewBillPage() {
                                             onMouseEnter={e => (e.currentTarget.style.background = 'var(--color-warm-50)')}
                                             onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                                         >
-                                            <div>
-                                                <p className="font-medium text-sm">{item.name}</p>
-                                                <p className="text-xs" style={{ color: 'rgba(44,44,44,0.5)' }}>
-                                                    {item.item_type} · {item.unit} · GST {item.gst_rate === 0 ? 'Nil' : `${item.gst_rate}%`}
-                                                </p>
+                                            <div className="flex items-center justify-between">
+                                                <div>
+                                                    <p className="font-medium text-sm">{item.name}</p>
+                                                    <p className="text-xs" style={{ color: 'rgba(44,44,44,0.5)' }}>
+                                                        {item.item_type} · {item.unit} · GST {item.gst_rate === 0 ? 'Nil' : `${item.gst_rate}%`}
+                                                        {item.track_stock && item.current_stock !== undefined && (
+                                                            <span style={{ color: item.current_stock === 0 ? '#C0392B' : item.current_stock <= (item.low_stock_threshold ?? 0) ? 'var(--color-gold-600)' : 'var(--color-forest-600)' }}>
+                                                                {' '}· Stock: {item.current_stock}
+                                                            </span>
+                                                        )}
+                                                    </p>
+                                                </div>
                                             </div>
                                             <span className="font-semibold text-sm shrink-0 ml-4" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-forest-700)' }}>
                                                 ₹{item.base_price}
@@ -388,6 +515,11 @@ export default function NewBillPage() {
                                                 <td className="px-3 py-2.5">
                                                     <p className="text-sm font-medium">{l.name}</p>
                                                     <p className="text-xs" style={{ color: 'rgba(44,44,44,0.4)' }}>{l.unit}</p>
+                                                    {l.track_stock && l.current_stock !== undefined && l.quantity > l.current_stock && (
+                                                        <p className="text-xs mt-1 flex items-center gap-1" style={{ color: l.current_stock === 0 ? '#C0392B' : 'var(--color-gold-600)' }}>
+                                                            ⚠️ {l.current_stock === 0 ? 'Out of stock — proceed with caution' : `Only ${l.current_stock} in stock — you are billing ${l.quantity}`}
+                                                        </p>
+                                                    )}
                                                 </td>
                                                 <td className="px-3 py-2.5">
                                                     <input
@@ -435,9 +567,10 @@ export default function NewBillPage() {
                     <div className="card p-6 grid md:grid-cols-2 gap-4">
                         <div className="flex flex-col gap-1.5">
                             <label className="text-sm font-medium" style={{ color: 'rgba(44,44,44,0.8)', fontFamily: 'var(--font-sans)' }}>Notes (optional)</label>
-                            <textarea
-                                className="input-base resize-none" rows={3}
-                                value={notes} onChange={e => setNotes(e.target.value)}
+                            <AutoResizeTextarea
+                                minRows={2}
+                                value={notes}
+                                onChange={e => setNotes(e.target.value)}
                                 placeholder="Additional notes..."
                             />
                         </div>
@@ -491,7 +624,7 @@ export default function NewBillPage() {
                                 <span style={{ fontFamily: 'var(--font-mono)' }}>₹{grandTotal.toFixed(2)}</span>
                             </div>
                         </div>
-                        <Button variant="gold" onClick={() => setStep(3)} disabled={lines.length === 0} className="w-full">
+                        <Button variant="gold" onClick={() => { setAmountPaid(String(minimumAfterDiscount.toFixed(2))); setPaymentError(''); setStep(3) }} disabled={lines.length === 0} className="w-full">
                             Continue to Payment →
                         </Button>
                     </div>
@@ -505,6 +638,38 @@ export default function NewBillPage() {
                         <h3 className="font-semibold mb-4" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)', fontSize: '1.15rem' }}>
                             Payment Details
                         </h3>
+
+                        {/* Minimum payment info banner */}
+                        {minInfo.amount > 0 && (
+                            <div
+                                className="flex items-start gap-3 px-4 py-3 rounded-xl mb-5"
+                                style={{
+                                    background: '#FFF8E1',
+                                    border: '1px solid #F0D68A',
+                                    borderLeft: '4px solid var(--color-gold-400)',
+                                }}
+                            >
+                                <Info className="w-4 h-4 mt-0.5 shrink-0" style={{ color: 'var(--color-gold-500)' }} />
+                                <div>
+                                    <p className="text-sm font-semibold" style={{ color: '#7A5D00', fontFamily: 'var(--font-sans)' }}>
+                                        Minimum Payment Required: ₹{minimumAfterDiscount.toFixed(2)}
+                                    </p>
+                                    {minInfo.breakdown.length > 0 && (
+                                        <div className="mt-1 space-y-0.5">
+                                            {minInfo.breakdown.map((b, i) => (
+                                                <p key={i} className="text-xs" style={{ color: '#9A7820', fontFamily: 'var(--font-mono)' }}>{b}</p>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {minimumAfterDiscount < grandTotal && (
+                                        <p className="text-xs mt-1.5" style={{ color: '#9A7820', fontFamily: 'var(--font-sans)' }}>
+                                            Balance ₹{(grandTotal - minimumAfterDiscount).toFixed(2)} can be collected at next visit.
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
                         <div className="grid md:grid-cols-2 gap-5">
                             <div>
                                 <label className="text-sm font-medium block mb-3" style={{ color: 'rgba(44,44,44,0.8)', fontFamily: 'var(--font-sans)' }}>
@@ -529,23 +694,43 @@ export default function NewBillPage() {
                                 </div>
                             </div>
                             <div>
-                                <Input
-                                    label={`Amount Paid (₹) — Total: ₹${grandTotal.toFixed(2)}`}
-                                    type="number" min={0} max={grandTotal}
-                                    placeholder={String(grandTotal.toFixed(2))}
-                                    value={amountPaid}
-                                    onChange={e => setAmountPaid(e.target.value)}
-                                />
+                                <div>
+                                    <label className="text-sm font-medium block mb-1.5" style={{ color: 'rgba(44,44,44,0.8)' }}>
+                                        Amount Collecting (₹) — Total: ₹{grandTotal.toFixed(2)}
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={grandTotal}
+                                        step="0.01"
+                                        className="input-base w-full"
+                                        style={{ fontFamily: 'var(--font-mono)' }}
+                                        value={amountPaid}
+                                        onChange={e => {
+                                            const v = e.target.value
+                                            setAmountPaid(v)
+                                            const n = parseFloat(v) || 0
+                                            if (n < minimumAfterDiscount && minimumAfterDiscount > 0) {
+                                                setPaymentError(`Minimum payment required: ₹${minimumAfterDiscount.toFixed(2)}`)
+                                            } else {
+                                                setPaymentError('')
+                                            }
+                                        }}
+                                    />
+                                    {paymentError && (
+                                        <p className="text-xs mt-1.5" style={{ color: '#C0392B', fontFamily: 'var(--font-sans)' }}>{paymentError}</p>
+                                    )}
+                                </div>
                                 <div className="flex gap-2 mt-2">
                                     <button className="text-xs px-3 py-1 rounded-full border"
                                         style={{ borderColor: 'var(--color-forest-200)', color: 'var(--color-forest-700)', cursor: 'pointer', background: 'none' }}
-                                        onClick={() => setAmountPaid(String(grandTotal.toFixed(2)))}>
+                                        onClick={() => { setAmountPaid(String(grandTotal.toFixed(2))); setPaymentError('') }}>
                                         Full
                                     </button>
                                     <button className="text-xs px-3 py-1 rounded-full border"
                                         style={{ borderColor: 'var(--color-warm-300)', color: 'rgba(44,44,44,0.5)', cursor: 'pointer', background: 'none' }}
-                                        onClick={() => setAmountPaid('0')}>
-                                        Due
+                                        onClick={() => { setAmountPaid(String(minimumAfterDiscount.toFixed(2))); setPaymentError('') }}>
+                                        Minimum
                                     </button>
                                 </div>
                                 <p className="text-xs mt-2" style={{ color: 'rgba(44,44,44,0.5)', fontFamily: 'var(--font-sans)' }}>
@@ -572,12 +757,20 @@ export default function NewBillPage() {
                                 </span>
                             </div>
                             <div className="flex justify-between text-sm" style={{ color: 'rgba(44,44,44,0.6)' }}>
-                                <span>Amount Paid</span>
+                                <span>Amount Collected</span>
                                 <span style={{ fontFamily: 'var(--font-mono)' }}>₹{parseFloat(amountPaid) || 0}</span>
                             </div>
+                            {minimumAfterDiscount > 0 && (
+                                <div className="flex justify-between text-sm" style={{ color: 'rgba(44,44,44,0.6)' }}>
+                                    <span>Min. Required</span>
+                                    <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-gold-600)' }}>₹{minimumAfterDiscount.toFixed(2)}</span>
+                                </div>
+                            )}
                         </div>
                         <div className="flex gap-3">
-                            <Button variant="gold" onClick={handleSubmit} loading={submitting} className="flex-1">
+                            <Button variant="gold" onClick={handleSubmit} loading={submitting}
+                                disabled={!!paymentError}
+                                className="flex-1">
                                 Create Bill
                             </Button>
                             <Button variant="secondary" onClick={() => setStep(2)}>← Back</Button>

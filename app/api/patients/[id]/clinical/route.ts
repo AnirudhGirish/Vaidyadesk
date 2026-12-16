@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireAuth } from "@/lib/middleware/auth";
 import { requireRole } from "@/lib/middleware/role";
 import { createServiceClient } from "@/lib/supabase/server";
@@ -8,6 +9,7 @@ import {
   ErrorCodes,
 } from "@/lib/utils/response";
 import { clinicalProfileSchema } from "@/lib/validations/patient";
+import { createAuditLog } from "@/lib/utils/audit";
 import type { PatientClinicalProfile } from "@/types/database";
 
 interface RouteParams {
@@ -28,6 +30,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   if (forbidden) return forbidden;
 
   const { id } = await params;
+  if (!z.string().uuid().safeParse(id).success) {
+    return errorResponse(ErrorCodes.VALIDATION_ERROR, "Invalid ID format", 400);
+  }
   const db = createServiceClient();
 
   const { data, error } = await db
@@ -62,6 +67,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   if (forbidden) return forbidden;
 
   const { id } = await params;
+  if (!z.string().uuid().safeParse(id).success) {
+    return errorResponse(ErrorCodes.VALIDATION_ERROR, "Invalid ID format", 400);
+  }
 
   let body: unknown;
   try {
@@ -107,12 +115,24 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     .single();
 
   if (error) {
+    console.error("Clinical profile save error:", error);
     return errorResponse(
       ErrorCodes.INTERNAL_ERROR,
       "Failed to save clinical profile",
       500,
     );
   }
+
+  // S7 — Audit log for clinical profile update
+  const profileRecord = data as { id: string; [key: string]: unknown };
+  await createAuditLog(
+    auth,
+    "patient_clinical_profiles",
+    profileRecord.id,
+    "update",
+    null,
+    profileRecord as Record<string, unknown>,
+  );
 
   return successResponse(data as PatientClinicalProfile);
 }

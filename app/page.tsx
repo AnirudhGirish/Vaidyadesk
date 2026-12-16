@@ -755,24 +755,26 @@ export default function LandingPage() {
           </div>
         </div>
         <div className="flex items-center gap-6 pt-10 justify-center">
-          <Link
-            href="/privacy"
+          <span
             className="text-xs font-medium transition-colors"
-            style={{ color: 'rgba(255,255,255,0.4)', textDecoration: 'none' }}
+            style={{ color: 'rgba(255,255,255,0.4)' }}
             onMouseEnter={e => e.currentTarget.style.color = 'white'}
             onMouseLeave={e => e.currentTarget.style.color = 'rgba(255,255,255,0.4)'}
           >
-            Privacy Policy
-          </Link>
-          <Link
-            href="/terms"
+            <Link href="/privacy" style={{ color: 'inherit', textDecoration: 'none' }}>
+              Privacy Policy
+            </Link>
+          </span>
+          <span
             className="text-xs font-medium transition-colors"
-            style={{ color: 'rgba(255,255,255,0.4)', textDecoration: 'none' }}
+            style={{ color: 'rgba(255,255,255,0.4)' }}
             onMouseEnter={e => e.currentTarget.style.color = 'white'}
             onMouseLeave={e => e.currentTarget.style.color = 'rgba(255,255,255,0.4)'}
           >
-            Terms of Service
-          </Link>
+            <Link href="/terms" style={{ color: 'inherit', textDecoration: 'none' }}>
+              Terms of Service
+            </Link>
+          </span>
         </div>
       </footer>
     </div>

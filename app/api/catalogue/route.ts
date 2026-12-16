@@ -62,6 +62,8 @@ export async function GET(request: NextRequest) {
         gst_applicable: Boolean(s.gst_applicable),
         gst_rate: Number(s.gst_rate ?? 0),
         is_active: Boolean(s.is_active),
+        is_package: (s.duration_type as string) === "package",
+        package_days: s.package_days ? Number(s.package_days) : null,
     }));
 
     const medItems = ((medicines as any[]) ?? []).map((m: any) => ({

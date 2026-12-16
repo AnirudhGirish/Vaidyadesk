@@ -8,6 +8,7 @@ import {
   errorResponse,
   ErrorCodes,
 } from "@/lib/utils/response";
+import { createAuditLog } from "@/lib/utils/audit";
 
 /**
  * GET /api/settings
@@ -48,6 +49,8 @@ const UpdateSettingsSchema = z.object({
   max_frontdesk_discount: z.number().min(0).max(100).optional(),
   bill_prefix: z.string().min(1).optional(),
   financial_year_start_month: z.number().min(1).max(12).optional(),
+  doctor_qualification: z.string().max(200).optional(),
+  doctor_registration: z.string().max(100).optional(),
 });
 
 /**
@@ -116,6 +119,16 @@ export async function PUT(request: NextRequest) {
       500,
     );
   }
+
+  // S7 — Audit log for settings update
+  await createAuditLog(
+    auth,
+    "clinic_settings",
+    currentData.id as string,
+    "update",
+    currentData,
+    settings as Record<string, unknown>,
+  );
 
   return successResponse(settings);
 }

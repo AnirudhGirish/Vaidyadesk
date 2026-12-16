@@ -49,13 +49,11 @@ export default async function FrontdeskDashboard() {
         fetchAPI(`/api/bills?from_date=${today}&to_date=${today}&per_page=5`),
     ])
 
-    const queueItems: Array<{
-        id: string; token: number; status: string;
-        chief_complaint?: string; created_at: string;
-        patients?: { full_name: string; uhid: string }
-    }> = Array.isArray(queue) ? queue.filter((v: { status: string }) =>
+    const allQueueItems: Array<{ id: string; token: number; status: string; chief_complaint?: string; created_at: string; patients?: { full_name: string; uhid: string } }> = Array.isArray(queue) ? queue : []
+
+    const queueItems = allQueueItems.filter((v) =>
         v.status === 'waiting' || v.status === 'with_doctor'
-    ) : []
+    )
 
     const recentBills: Array<{
         id: string; bill_number: string; total_amount: number;
@@ -64,7 +62,7 @@ export default async function FrontdeskDashboard() {
     }> = Array.isArray(bills) ? bills : []
 
     const totalQueue = queueItems.length
-    const checkedIn = queueItems.filter(v => v.status === 'completed').length
+    const checkedIn = allQueueItems.filter(v => v.status === 'completed').length
     const collection = recentBills.reduce((sum, b) => {
         if (b.payment_status === 'paid' || b.payment_status === 'partial') return sum + b.total_amount
         return sum

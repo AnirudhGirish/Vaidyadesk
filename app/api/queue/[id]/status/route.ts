@@ -36,6 +36,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   if (auth instanceof Response) return auth;
 
   const { id } = await params;
+  if (!z.string().uuid().safeParse(id).success) {
+    return errorResponse(ErrorCodes.VALIDATION_ERROR, "Invalid ID format", 400);
+  }
 
   let body: unknown;
   try {
