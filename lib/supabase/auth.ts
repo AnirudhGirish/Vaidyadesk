@@ -21,13 +21,10 @@ export async function createAuthClient() {
   return createServerClient<Database>(url, anonKey, {
     cookies: {
       getAll() {
-        const allCookies = cookieStore.getAll();
-        return allCookies.filter((c) => {
-          if (!c.name.startsWith("sb-")) return false;
-          const isChunked = /\.[0-9]+$/.test(c.name);
-          if (!isChunked && c.value.length > 200) return false;
-          return true;
-        });
+        // Pass every Supabase cookie through. A session is stored either in one
+        // cookie (email/password sign-ins are small) or split into numbered
+        // chunks (larger Google sessions); dropping either breaks sign-in.
+        return cookieStore.getAll().filter((c) => c.name.startsWith("sb-"));
       },
       setAll(cookiesToSet) {
         try {
