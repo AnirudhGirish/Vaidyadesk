@@ -1,3 +1,7 @@
+import { getClinicSettings } from '@/lib/clinic/settings'
+import { todayInTz } from '@/lib/utils/dates'
+import { todayFigures } from '@/lib/reports/today'
+import { appOrigin } from '@/lib/server/origin'
 import Link from 'next/link'
 import { Users, CheckCircle, IndianRupee, Plus, CalendarPlus } from 'lucide-react'
 import { StatCard } from '@/components/ui/StatCard'
@@ -8,7 +12,7 @@ async function fetchAPI(path: string) {
         const { cookies } = await import('next/headers')
         const cookieStore = await cookies()
         const cookieHeader = cookieStore.getAll().map(c => `${c.name}=${c.value}`).join('; ')
-        const base = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+        const base = await appOrigin()
         const res = await fetch(`${base}${path}`, {
             headers: { Cookie: cookieHeader },
             cache: 'no-store',
@@ -25,9 +29,9 @@ function formatCurrency(amount: number) {
     return '₹' + new Intl.NumberFormat('en-IN').format(Math.round(amount))
 }
 
-function formatDate(date: Date) {
+function formatDate(date: Date, timeZone: string) {
     return date.toLocaleDateString('en-IN', {
-        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone,
     })
 }
 
@@ -42,11 +46,13 @@ function getStatusBadge(status: string): { variant: 'gold' | 'green' | 'gray' | 
 }
 
 export default async function FrontdeskDashboard() {
-    const today = new Date().toISOString().split('T')[0]
+    const tz = (await getClinicSettings()).timezone
+    const today = todayInTz(tz)
 
-    const [queue, bills] = await Promise.all([
+    const [queue, bills, figures] = await Promise.all([
         fetchAPI('/api/queue'),
         fetchAPI(`/api/bills?from_date=${today}&to_date=${today}&per_page=5`),
+        todayFigures(today),
     ])
 
     const allQueueItems: Array<{ id: string; token: number; status: string; chief_complaint?: string; created_at: string; patients?: { full_name: string; uhid: string } }> = Array.isArray(queue) ? queue : []
@@ -63,10 +69,7 @@ export default async function FrontdeskDashboard() {
 
     const totalQueue = queueItems.length
     const checkedIn = allQueueItems.filter(v => v.status === 'completed').length
-    const collection = recentBills.reduce((sum, b) => {
-        if (b.payment_status === 'paid' || b.payment_status === 'partial') return sum + b.total_amount
-        return sum
-    }, 0)
+    const collection = figures.collection
 
     const paymentBadge = (status: string): 'green' | 'gold' | 'red' | 'gray' => {
         const m: Record<string, 'green' | 'gold' | 'red' | 'gray'> = {
@@ -80,7 +83,7 @@ export default async function FrontdeskDashboard() {
             {/* Header */}
             <div className="mb-8">
                 <p className="text-xs uppercase tracking-widest mb-1" style={{ color: 'rgba(44,44,44,0.5)', fontFamily: 'var(--font-sans)' }}>
-                    {formatDate(new Date())}
+                    {formatDate(new Date(), tz)}
                 </p>
                 <h1 className="text-3xl font-semibold" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)' }}>
                     Front Desk Dashboard

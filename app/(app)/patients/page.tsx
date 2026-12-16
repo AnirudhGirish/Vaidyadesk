@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { appOrigin } from '@/lib/server/origin'
 import { UserRound, Plus, Search } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Badge } from '@/components/ui/Badge'
@@ -10,7 +11,7 @@ async function fetchPatients(search: string, page: number) {
     const { cookies } = await import('next/headers')
     const cookieStore = await cookies()
     const cookieHeader = cookieStore.getAll().map(c => `${c.name}=${c.value}`).join('; ')
-    const base = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+    const base = await appOrigin()
     const params = new URLSearchParams({ per_page: '20', page: String(page) })
     if (search) params.set('search', search)
     const res = await fetch(`${base}/api/patients?${params}`, {

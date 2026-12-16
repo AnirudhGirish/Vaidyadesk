@@ -1,3 +1,6 @@
+import { clinicToday } from '@/lib/clinic/settings'
+import { appOrigin } from '@/lib/server/origin'
+import { addDays } from '@/lib/utils/dates'
 import Link from 'next/link'
 import { CalendarDays, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -9,7 +12,7 @@ async function fetchAppointments(params: URLSearchParams) {
     const { cookies } = await import('next/headers')
     const cookieStore = await cookies()
     const cookieHeader = cookieStore.getAll().map(c => `${c.name}=${c.value}`).join('; ')
-    const base = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+    const base = await appOrigin()
     const res = await fetch(`${base}/api/appointments?${params}`, {
         headers: { Cookie: cookieHeader }, cache: 'no-store',
     })
@@ -42,7 +45,7 @@ interface PageProps {
 export default async function AppointmentsPage({ searchParams }: PageProps) {
     const sp = await searchParams
     const page = parseInt(sp.page ?? '1')
-    const today = new Date().toISOString().split('T')[0]
+    const today = await clinicToday()
 
     const params = new URLSearchParams({ per_page: '25', page: String(page) })
     if (sp.date) params.set('date', sp.date)
@@ -66,7 +69,7 @@ export default async function AppointmentsPage({ searchParams }: PageProps) {
             {/* Filters */}
             <div className="flex flex-wrap gap-2 mb-6">
                 {['today', 'tomorrow', 'all'].map(period => {
-                    const d = period === 'today' ? today : period === 'tomorrow' ? new Date(Date.now() + 86400000).toISOString().split('T')[0] : undefined
+                    const d = period === 'today' ? today : period === 'tomorrow' ? addDays(today, 1) : undefined
                     const label = period.charAt(0).toUpperCase() + period.slice(1)
                     const isActive = period === 'today' ? !sp.date && !sp.status : period === 'all' ? !!sp.status || !!sp.date : sp.date === d
                     return (

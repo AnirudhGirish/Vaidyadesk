@@ -1,4 +1,5 @@
 'use client'
+import { addDays, firstOfMonth, localToday } from '@/lib/utils/dates'
 import { useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -33,14 +34,19 @@ export default function ReportsPage() {
     const [loading, setLoading] = useState(true)
     const [range, setRange] = useState<'7d' | '30d' | 'mtd'>('30d')
 
-    useEffect(() => {
+    const changeRange = (r: '7d' | '30d' | 'mtd') => {
+        if (r === range) return
         setLoading(true)
-        const today = new Date().toISOString().split('T')[0]
+        setRange(r)
+    }
+
+    useEffect(() => {
+        const today = localToday()
         const from = range === '7d'
-            ? new Date(Date.now() - 7 * 86400000).toISOString().split('T')[0]
+            ? addDays(today, -6)
             : range === '30d'
-                ? new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0]
-                : new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]
+                ? addDays(today, -29)
+                : firstOfMonth(today)
 
         fetch(`/api/reports?from_date=${from}&to_date=${today}`)
             .then(r => r.json())
@@ -62,7 +68,7 @@ export default function ReportsPage() {
                 {(['7d', '30d', 'mtd'] as const).map(r => (
                     <button
                         key={r}
-                        onClick={() => setRange(r)}
+                        onClick={() => changeRange(r)}
                         className="px-4 py-1.5 rounded-full text-sm font-medium transition-all"
                         style={{
                             background: range === r ? 'var(--color-forest-700)' : 'white',

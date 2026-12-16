@@ -101,7 +101,7 @@ export default function VisitDetailPage() {
     const [showCompleteModal, setShowCompleteModal] = useState(false)
     const [visitCompleted, setVisitCompleted] = useState(false)
     const [showPrint, setShowPrint] = useState(false)
-    const [clinicInfo, setClinicInfo] = useState<ClinicInfo>({ clinic_name: "Dr. Shetty's Ayur Clinic" })
+    const [clinicInfo, setClinicInfo] = useState<ClinicInfo>({ clinic_name: '' })
     const [doctorCredentials, setDoctorCredentials] = useState<{ qualification?: string; registration?: string }>({})
     const [doctorName, setDoctorName] = useState<string>('')
     const [doctorSignatureUrl, setDoctorSignatureUrl] = useState<string | null>(null)
@@ -121,7 +121,7 @@ export default function VisitDetailPage() {
             fetch(`/api/visits/${id}`),
             fetch(`/api/visits/${id}/prescription`),
             fetch('/api/settings'),
-            fetch('/api/catalogue?per_page=500'),
+            fetch('/api/catalogue?per_page=200'),
         ])
 
         const session = await sessionRes.json()
@@ -155,7 +155,7 @@ export default function VisitDetailPage() {
         const settingsJson = await settingsRes.json()
         if (settingsJson.success && settingsJson.data) {
             setClinicInfo({
-                clinic_name: settingsJson.data.clinic_name ?? "Dr. Shetty's Ayur Clinic",
+                clinic_name: settingsJson.data.clinic_name ?? '',
                 address: settingsJson.data.address,
                 phone: settingsJson.data.phone,
                 gst_number: settingsJson.data.gst_number,
@@ -166,21 +166,20 @@ export default function VisitDetailPage() {
             })
         }
 
-        const catalogueRes = await Promise.resolve(arguments[0]?.[4] || fetch('/api/catalogue?per_page=500').then(r=>r)) // doing differently since i added it after settingsRes
-        
-        // Actually earlier code used `Promise.all([sessionRes, visitRes, prescRes, settingsRes])` which I modified but let's just do it sequentially here for the catalogue to not disrupt the array destructuring.
+        // Medicine list for prescription autocomplete (optional).
         try {
-            const catRes = await fetch('/api/catalogue?per_page=500')
+            const catRes = await fetch('/api/catalogue?per_page=200')
             const catJson = await catRes.json()
             if (catJson.success && catJson.data) {
                 // Filter only medicines
-                setCatalogue(catJson.data.filter((item: any) => item.item_type === 'medicine'))
+                setCatalogue(catJson.data.filter((item: { item_type: string }) => item.item_type === 'medicine'))
             }
         } catch { /* silent — catalogue is optional for medicine autocomplete */ }
 
         setLoading(false)
     }, [id, router])
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount
     useEffect(() => { load() }, [load])
 
     const savePrescription = async () => {

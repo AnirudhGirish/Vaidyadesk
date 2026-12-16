@@ -1,34 +1,20 @@
 import { redirect } from 'next/navigation'
+import { getStaffSession } from '@/lib/server/session'
+import { getPublicBranding } from '@/lib/clinic/settings'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { BottomDock } from '@/components/layout/BottomDock'
 import { MobileHeader } from '@/components/layout/MobileHeader'
 
-async function getSession() {
-    try {
-        const { cookies } = await import('next/headers')
-        const cookieStore = await cookies()
-        const cookieHeader = cookieStore.getAll().map(c => `${c.name}=${c.value}`).join('; ')
-
-        const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
-        const res = await fetch(`${baseUrl}/api/auth/session`, {
-            headers: { Cookie: cookieHeader },
-            cache: 'no-store',
-        })
-
-        if (!res.ok) return null
-        const data = await res.json()
-        return data.success ? data.data : null
-    } catch {
-        return null
-    }
-}
-
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-    const session = await getSession()
+    const auth = await getStaffSession()
 
-    if (!session) {
-        redirect('/login')
+    if (!auth) {
+        // Signed in but not approved (or signed out): /auth/redirect ends the
+        // session and explains, which avoids a /login ⇄ app redirect loop.
+        redirect('/auth/redirect')
     }
+    const session = { role: auth.profile.role, fullName: auth.profile.full_name, email: auth.profile.email }
+    const brand = await getPublicBranding()
 
     return (
         <div className="flex h-screen overflow-hidden" style={{ background: 'var(--color-warm-50)' }}>
@@ -36,9 +22,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 role={session.role}
                 fullName={session.fullName}
                 email={session.email}
+                clinicName={brand.clinic_name}
+                tagline={brand.tagline}
+                logoUrl={brand.logo_url}
             />
             <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-                <MobileHeader />
+                <MobileHeader title={brand.clinic_name} logoUrl={brand.logo_url} />
                 <main className="flex-1 overflow-y-auto">
                     <div className="p-4 md:p-8 max-w-[1280px] mx-auto animate-fade-in">
                         {children}

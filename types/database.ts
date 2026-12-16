@@ -1,5 +1,5 @@
 // Database types matching the Supabase schema
-// Generated from existing schema in project: llawzcwijpeexwhxktgp
+// Source of truth: supabase/migrations/*.sql
 
 // ============== Enums ==============
 
@@ -34,8 +34,19 @@ export interface Profile {
   email: string;
   avatar_url: string | null;
   signature_url: string | null;
+  is_active: boolean;
+  approved_by: string | null;
+  approved_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface StaffInvite {
+  email: string;
+  role: UserRole;
+  invited_by: string | null;
+  created_at: string;
+  accepted_at: string | null;
 }
 
 export interface Patient {
@@ -158,6 +169,7 @@ export interface PatientTreatment {
   patient_id: string;
   visit_id: string | null;
   service_id: string | null;
+  bill_id: string | null;
   service_name: string;
   package_days: number | null;
   sessions_total: number;
@@ -191,6 +203,10 @@ export interface BillItem {
   unit_price: number;
   gst_applicable: boolean;
   gst_rate: number;
+  /** Present on bills created after the 2026-12 billing fix. */
+  line_subtotal?: number;
+  discount_share?: number;
+  taxable_amount?: number;
   gst_amount: number;
   line_total: number;
 }
@@ -199,6 +215,8 @@ export interface GstBreakdown {
   rate: number;
   taxable_amount: number;
   gst_amount: number;
+  cgst?: number;
+  sgst?: number;
 }
 
 export interface Bill {
@@ -212,10 +230,15 @@ export interface Bill {
   discount_type: DiscountType;
   discount_value: number;
   discount_amount: number;
-  gst_breakdown: GstBreakdown | null;
+  gst_breakdown: GstBreakdown[] | null;
   total_amount: number;
   payment_status: PaymentStatus;
   notes: string | null;
+  is_cancelled: boolean;
+  cancelled_at: string | null;
+  cancelled_by: string | null;
+  cancel_reason: string | null;
+  updated_by: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -264,6 +287,7 @@ export interface AuditLog {
 export interface ClinicSettings {
   id: string;
   clinic_name: string;
+  tagline: string | null;
   address: string | null;
   phone: string | null;
   email: string | null;
@@ -275,6 +299,13 @@ export interface ClinicSettings {
   financial_year_start_month: number;
   doctor_qualification: string | null;
   doctor_registration: string | null;
+  uhid_prefix: string;
+  brand_primary_color: string;
+  brand_accent_color: string;
+  timezone: string;
+  owner_email: string | null;
+  ai_enabled: boolean;
+  invoice_footer: string | null;
   updated_at: string;
   updated_by: string | null;
 }
@@ -398,6 +429,11 @@ export interface Database {
         Row: BillNumberSequence;
         Insert: BillNumberSequence;
         Update: Partial<Omit<BillNumberSequence, "financial_year">>;
+      };
+      staff_invites: {
+        Row: StaffInvite;
+        Insert: Omit<StaffInvite, "created_at" | "accepted_at">;
+        Update: Partial<StaffInvite>;
       };
       stock_transactions: {
         Row: StockTransaction;

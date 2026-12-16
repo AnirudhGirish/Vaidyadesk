@@ -1,4 +1,8 @@
 import { redirect } from 'next/navigation'
+import { appOrigin } from '@/lib/server/origin'
+import { getClinicSettings } from '@/lib/clinic/settings'
+import { todayInTz } from '@/lib/utils/dates'
+import { hourInTz, todayFigures } from '@/lib/reports/today'
 import Link from 'next/link'
 import {
     UserRound, Users, IndianRupee, AlertCircle,
@@ -14,7 +18,7 @@ async function fetchAPI(path: string) {
         const { cookies } = await import('next/headers')
         const cookieStore = await cookies()
         const cookieHeader = cookieStore.getAll().map(c => `${c.name}=${c.value}`).join('; ')
-        const base = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+        const base = await appOrigin()
         const res = await fetch(`${base}${path}`, {
             headers: { Cookie: cookieHeader },
             cache: 'no-store',
@@ -27,16 +31,15 @@ async function fetchAPI(path: string) {
     }
 }
 
-function getGreeting() {
-    const hour = new Date().getHours()
+function getGreeting(hour: number) {
     if (hour < 12) return 'Good Morning'
     if (hour < 17) return 'Good Afternoon'
     return 'Good Evening'
 }
 
-function formatDate(date: Date) {
+function formatDate(date: Date, timeZone: string) {
     return date.toLocaleDateString('en-IN', {
-        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone,
     })
 }
 
@@ -72,16 +75,16 @@ function calcAge(dob: string) {
 }
 
 export default async function DoctorDashboard() {
-    const [queue, patientsMeta, bills, lowStockData] = await Promise.all([
+    const settings = await getClinicSettings()
+    const tz = settings.timezone
+    const today = todayInTz(tz)
+    const [queue, figures, lowStockData] = await Promise.all([
         fetchAPI('/api/queue'),
-        fetchAPI('/api/patients?per_page=1'),
-        fetchAPI('/api/bills?from_date=' + new Date().toISOString().split('T')[0] + '&to_date=' + new Date().toISOString().split('T')[0] + '&per_page=100'),
+        todayFigures(today),
         fetchAPI('/api/stock?low_stock=true'),
     ])
 
     const lowStockItems: Array<{ id: string; name: string; current_stock: number; unit: string; item_type: string }> = Array.isArray(lowStockData) ? lowStockData : []
-
-    const today = new Date().toISOString().split('T')[0]
 
     // Compute stats
     const queueItems: Array<{
@@ -92,14 +95,8 @@ export default async function DoctorDashboard() {
 
     const totalToday = queueItems.length
     const inQueue = queueItems.filter(v => v.status === 'waiting' || v.status === 'with_doctor').length
-    const totalPatients = patientsMeta ?? 0
-
-    const billList: Array<{ total_amount: number; payment_status: string }> = Array.isArray(bills) ? bills : []
-    const todayCollection = billList.reduce((sum, b) => {
-        if (b.payment_status === 'paid' || b.payment_status === 'partial') return sum + (b.total_amount || 0)
-        return sum
-    }, 0)
-    const pendingDues = billList.filter(b => b.payment_status === 'due' || b.payment_status === 'partial').length
+    const todayCollection = figures.collection
+    const pendingDues = figures.openBillsToday
 
     // Only show active patients in queue preview (hide completed/cancelled)
     const recentQueue = queueItems
@@ -111,10 +108,10 @@ export default async function DoctorDashboard() {
             {/* Greeting */}
             <div className="mb-8">
                 <p className="text-xs uppercase tracking-widest mb-1" style={{ color: 'rgba(44,44,44,0.5)', fontFamily: 'var(--font-sans)' }}>
-                    {formatDate(new Date())}
+                    {formatDate(new Date(), tz)}
                 </p>
                 <h1 className="text-3xl font-semibold" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-forest-700)' }}>
-                    {getGreeting()}, Doctor
+                    {getGreeting(hourInTz(tz))}, Doctor
                 </h1>
                 <p className="text-sm mt-1" style={{ color: 'rgba(44,44,44,0.55)', fontFamily: 'var(--font-sans)' }}>
                     Here&apos;s your clinic overview for today.

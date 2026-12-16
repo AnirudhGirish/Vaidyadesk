@@ -85,24 +85,6 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
   const db = createServiceClient();
 
-  // If phone is being updated, check uniqueness
-  if (result.data.phone) {
-    const { data: existing } = await db
-      .from("patients")
-      .select("id")
-      .eq("phone", result.data.phone)
-      .neq("id", id)
-      .single();
-
-    if (existing) {
-      return errorResponse(
-        ErrorCodes.CONFLICT,
-        "Phone number already registered to another patient",
-        409,
-      );
-    }
-  }
-
   // Get current patient for audit log
   const { data: currentPatient } = await db
     .from("patients")

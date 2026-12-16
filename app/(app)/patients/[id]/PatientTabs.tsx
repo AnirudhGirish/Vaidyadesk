@@ -79,7 +79,7 @@ export default function PatientTabs({ patientId, patient, visits, treatments, bi
             toast('success', 'Session marked successfully')
             window.location.reload()
         } else {
-            toast('error', json.message ?? 'Failed to mark session')
+            toast('error', json.error?.message ?? 'Failed to mark session')
         }
     }
 

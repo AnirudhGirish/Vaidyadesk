@@ -137,8 +137,9 @@ export async function POST(request: NextRequest) {
     .select("id")
     .eq("appointment_date", result.data.appointment_date)
     .eq("appointment_time", result.data.appointment_time)
-    .eq("status", "scheduled")
-    .single();
+    .in("status", ["scheduled", "confirmed"])
+    .limit(1)
+    .maybeSingle();
 
   if (conflict) {
     return errorResponse(

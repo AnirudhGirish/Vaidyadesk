@@ -1,114 +1,63 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { requireRole } from "@/lib/middleware/role";
 import { createServiceClient } from "@/lib/supabase/server";
 import { successResponse, errorResponse, ErrorCodes } from "@/lib/utils/response";
+import { getClinicSettings } from "@/lib/clinic/settings";
+import { dateRange, startOfDayUtc, addDays, todayInTz } from "@/lib/utils/dates";
+import { readPeriod } from "@/lib/reports/period";
+import {
+  billsInPeriod, paymentsInPeriod, collectedTotal, collectedByDay, collectedByMode, openDues, topItems,
+} from "@/lib/reports/finance";
 
 /**
- * GET /api/reports
- * Combined summary report used by the Reports page.
- * Doctor only access.
- * Query params: from_date, to_date
+ * GET /api/reports — summary for the Reports page (doctor only).
+ * Revenue is cash collected (net of refunds) by payment date.
  */
 export async function GET(request: NextRequest) {
-    const auth = await requireAuth();
-    if (auth instanceof Response) return auth;
+  const auth = await requireAuth();
+  if (auth instanceof Response) return auth;
+  const forbidden = requireRole(auth, "doctor");
+  if (forbidden) return forbidden;
 
-    // S4 — Only doctor can view reports
-    const forbidden = requireRole(auth, "doctor");
-    if (forbidden) return forbidden;
+  const settings = await getClinicSettings();
+  const tz = settings.timezone;
+  const { from, to } = readPeriod(new URL(request.url).searchParams, todayInTz(tz));
+  const db = createServiceClient();
 
-    const { searchParams } = new URL(request.url);
-    const today = new Date().toISOString().split("T")[0];
-    const fromDate = searchParams.get("from_date") ?? new Date(Date.now() - 30 * 86400000).toISOString().split("T")[0];
-    const toDate = searchParams.get("to_date") ?? today;
-
-    const db = createServiceClient();
-
-    // Parallel fetch all data
-    const [billsResult, patientsResult, visitsResult] = await Promise.all([
-        (db as any)
-            .from("bills")
-            .select("id, total_amount, payment_status, bill_date, bill_items")
-            .gte("bill_date", fromDate)
-            .lte("bill_date", toDate),
-        (db as any)
-            .from("patients")
-            .select("id, created_at")
-            .gte("created_at", fromDate + "T00:00:00")
-            .lte("created_at", toDate + "T23:59:59"),
-        (db as any)
-            .from("visits")
-            .select("id, visit_date, status")
-            .gte("visit_date", fromDate)
-            .lte("visit_date", toDate),
+  try {
+    const [bills, payments, dues, patients, visits] = await Promise.all([
+      billsInPeriod(db, from, to),
+      paymentsInPeriod(db, from, to),
+      openDues(db),
+      db.from("patients").select("id", { count: "exact", head: true })
+        .gte("created_at", startOfDayUtc(from, tz))
+        .lt("created_at", startOfDayUtc(addDays(to, 1), tz)),
+      db.from("visits").select("status").gte("visit_date", from).lte("visit_date", to).limit(20000),
     ]);
 
-    const bills: any[] = billsResult.data ?? [];
-    const patients: any[] = patientsResult.data ?? [];
-    const visits: any[] = visitsResult.data ?? [];
-
-    // Revenue by day
-    const revenueByDay: Record<string, number> = {};
-    for (const b of bills) {
-        if (b.payment_status === "paid" || b.payment_status === "partial") {
-            const d = b.bill_date;
-            revenueByDay[d] = (revenueByDay[d] ?? 0) + Number(b.total_amount ?? 0);
-        }
-    }
-
-    // Fill in missing days with 0
-    const dayMs = 86400000;
-    const from = new Date(fromDate).getTime();
-    const to = new Date(toDate).getTime();
-    const revenueDays: Array<{ date: string; total: number }> = [];
-    for (let t = from; t <= to; t += dayMs) {
-        const d = new Date(t).toISOString().split("T")[0];
-        revenueDays.push({ date: d, total: revenueByDay[d] ?? 0 });
-    }
-
-    const totalRevenue = bills.reduce((s: number, b: any) => {
-        return b.payment_status === "paid" || b.payment_status === "partial"
-            ? s + Number(b.total_amount ?? 0)
-            : s;
-    }, 0);
-
-    const totalBills = bills.length;
-    const avgBill = totalBills > 0 ? totalRevenue / totalBills : 0;
-
-    // Dues summary
-    const dueAmount = bills.reduce((s: number, b: any) => {
-        return b.payment_status === "due" || b.payment_status === "partial"
-            ? s + Number(b.total_amount ?? 0)
-            : s;
-    }, 0);
-
-    // Top services
-    const serviceCounts: Record<string, { count: number; revenue: number }> = {};
-    for (const b of bills) {
-        for (const item of b.bill_items ?? []) {
-            const name = item.name ?? "Unknown";
-            if (!serviceCounts[name]) serviceCounts[name] = { count: 0, revenue: 0 };
-            serviceCounts[name].count += item.quantity ?? 1;
-            serviceCounts[name].revenue += Number(item.line_total ?? 0);
-        }
-    }
-    const topServices = Object.entries(serviceCounts)
-        .sort((a, b) => b[1].revenue - a[1].revenue)
-        .slice(0, 5)
-        .map(([name, val]) => ({ name, ...val }));
+    const byDay = collectedByDay(payments);
+    const totalCollected = collectedTotal(payments);
+    const totalBilled = Math.round(bills.reduce((s, b) => s + Number(b.total_amount), 0) * 100) / 100;
+    const visitRows = (visits.data ?? []) as Array<{ status: string }>;
 
     return successResponse({
-        revenue_by_day: revenueDays,
-        total_revenue: totalRevenue,
-        total_patients: patients.length,
-        total_bills: totalBills,
-        avg_bill: avgBill,
-        due_amount: dueAmount,
-        total_visits: visits.length,
-        completed_visits: visits.filter((v: any) => v.status === "completed").length,
-        top_services: topServices,
-        period: { from_date: fromDate, to_date: toDate },
+      revenue_by_day: dateRange(from, to).map((date) => ({ date, total: byDay[date] ?? 0 })),
+      total_revenue: totalCollected,
+      total_billed: totalBilled,
+      collected_by_mode: collectedByMode(payments),
+      total_patients: patients.count ?? 0,
+      total_bills: bills.length,
+      avg_bill: bills.length ? Math.round((totalBilled / bills.length) * 100) / 100 : 0,
+      due_amount: Math.round(dues.reduce((s, d) => s + d.dueAmount, 0) * 100) / 100,
+      due_bills: dues.length,
+      total_visits: visitRows.filter((v) => v.status !== "cancelled").length,
+      completed_visits: visitRows.filter((v) => v.status === "completed").length,
+      top_services: topItems(bills),
+      period: { from_date: from, to_date: to },
     });
+  } catch (e) {
+    console.error("Reports summary error:", e);
+    return errorResponse(ErrorCodes.INTERNAL_ERROR, "Failed to build report", 500);
+  }
 }

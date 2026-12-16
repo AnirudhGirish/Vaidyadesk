@@ -1,4 +1,5 @@
 import { PageHeader } from '@/components/ui/PageHeader'
+import { appOrigin } from '@/lib/server/origin'
 import { SettingsClient } from './SettingsClient'
 
 async function fetchSession() {
@@ -6,7 +7,7 @@ async function fetchSession() {
         const { cookies } = await import('next/headers')
         const cookieStore = await cookies()
         const cookieHeader = cookieStore.getAll().map(c => `${c.name}=${c.value}`).join('; ')
-        const base = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+        const base = await appOrigin()
         const res = await fetch(`${base}/api/auth/session`, { headers: { Cookie: cookieHeader }, cache: 'no-store' })
         if (!res.ok) return null
         const json = await res.json()
@@ -19,7 +20,7 @@ async function fetchSettings() {
         const { cookies } = await import('next/headers')
         const cookieStore = await cookies()
         const cookieHeader = cookieStore.getAll().map(c => `${c.name}=${c.value}`).join('; ')
-        const base = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+        const base = await appOrigin()
         const res = await fetch(`${base}/api/settings`, { headers: { Cookie: cookieHeader }, cache: 'no-store' })
         if (!res.ok) return null
         const json = await res.json()

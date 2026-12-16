@@ -11,7 +11,7 @@ interface AuditLog {
     id: string
     table_name: string
     record_id: string
-    action: 'INSERT' | 'UPDATE' | 'DELETE' | string
+    action: 'create' | 'update' | 'delete' | string
     changed_by: string
     changed_by_role: string
     old_values: Record<string, unknown> | null
@@ -39,9 +39,9 @@ interface Props {
 const PER_PAGE = 25
 
 function actionVariant(action: string): 'green' | 'gold' | 'red' | 'gray' {
-    if (action === 'INSERT') return 'green'
-    if (action === 'UPDATE') return 'gold'
-    if (action === 'DELETE') return 'red'
+    if (action === 'create') return 'green'
+    if (action === 'update') return 'gold'
+    if (action === 'delete') return 'red'
     return 'gray'
 }
 
@@ -216,9 +216,9 @@ export default function AuditClient({ initialLogs, total, filters }: Props) {
                         onChange={e => applyFilters({ action: e.target.value || undefined })}
                     >
                         <option value="">All actions</option>
-                        <option value="INSERT">INSERT</option>
-                        <option value="UPDATE">UPDATE</option>
-                        <option value="DELETE">DELETE</option>
+                        <option value="create">Created</option>
+                        <option value="update">Updated</option>
+                        <option value="delete">Deleted</option>
                     </select>
                 </div>
 

@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { X, Save, Building2, User, Shield, BellOff, Users2, CheckCircle, PenTool, Upload } from 'lucide-react'
+import { X, Save, Building2, User, Shield, BellOff, Users2, PenTool, Upload, Palette, Sparkles } from 'lucide-react'
+import { StaffManager } from './StaffManager'
+import { PRODUCT_NAME, APP_VERSION } from '@/lib/product'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
@@ -20,7 +22,19 @@ interface ClinicSettings {
     doctor_qualification?: string
     doctor_registration?: string
     signature_url?: string
+    tagline?: string | null
+    logo_url?: string | null
+    brand_primary_color?: string
+    brand_accent_color?: string
+    uhid_prefix?: string
+    timezone?: string
+    financial_year_start_month?: number
+    invoice_footer?: string | null
+    ai_enabled?: boolean
 }
+
+const TIMEZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Kathmandu', 'Asia/Dhaka', 'Asia/Colombo', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'UTC']
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 interface UserSession {
     userId: string
@@ -70,6 +84,15 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
     const [maxDiscount, setMaxDiscount] = useState(String(settings?.max_frontdesk_discount ?? 10))
     const [doctorQualification, setDoctorQualification] = useState(settings?.doctor_qualification ?? '')
     const [doctorRegistration, setDoctorRegistration] = useState(settings?.doctor_registration ?? '')
+    const [tagline, setTagline] = useState(settings?.tagline ?? '')
+    const [logoUrl, setLogoUrl] = useState(settings?.logo_url ?? '')
+    const [primaryColor, setPrimaryColor] = useState(settings?.brand_primary_color ?? '#1A3D2B')
+    const [accentColor, setAccentColor] = useState(settings?.brand_accent_color ?? '#B8922A')
+    const [uhidPrefix, setUhidPrefix] = useState(settings?.uhid_prefix ?? 'PT')
+    const [timezone, setTimezone] = useState(settings?.timezone ?? 'Asia/Kolkata')
+    const [fyStart, setFyStart] = useState(String(settings?.financial_year_start_month ?? 4))
+    const [invoiceFooter, setInvoiceFooter] = useState(settings?.invoice_footer ?? '')
+    const [aiEnabled, setAiEnabled] = useState(Boolean(settings?.ai_enabled))
 
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -90,17 +113,27 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
             const res = await fetch('/api/settings', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
+                // Empty strings clear optional fields.
                 body: JSON.stringify({
-                    clinic_name: clinicName || undefined,
-                    address: address || undefined,
-                    phone: phone || undefined,
-                    email: email || undefined,
-                    gst_number: gstNumber || undefined,
-                    bill_prefix: billPrefix || undefined,
+                    clinic_name: clinicName.trim() || undefined,
+                    tagline,
+                    address,
+                    phone,
+                    email: email.trim(),
+                    gst_number: gstNumber.trim(),
+                    logo_url: logoUrl.trim(),
+                    bill_prefix: billPrefix.trim() || undefined,
+                    uhid_prefix: uhidPrefix.trim() || undefined,
                     default_gst_rate: parseFloat(defaultGstRate),
                     max_frontdesk_discount: parseFloat(maxDiscount),
-                    doctor_qualification: doctorQualification || undefined,
-                    doctor_registration: doctorRegistration || undefined,
+                    financial_year_start_month: parseInt(fyStart, 10),
+                    timezone,
+                    brand_primary_color: primaryColor,
+                    brand_accent_color: accentColor,
+                    invoice_footer: invoiceFooter,
+                    ai_enabled: aiEnabled,
+                    doctor_qualification: doctorQualification,
+                    doctor_registration: doctorRegistration,
                 }),
             })
             const json = await res.json()
@@ -114,40 +147,6 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
             setError('Network error. Please try again.')
         } finally {
             setSaving(false)
-        }
-    }
-
-    // Staff management state (doctor only)
-    interface StaffMember { id: string; email: string; full_name: string; role: string }
-    const [staff, setStaff] = useState<StaffMember[]>([])
-    const [staffRoles, setStaffRoles] = useState<Record<string, string>>({})
-    const [savingStaff, setSavingStaff] = useState<string | null>(null)
-
-    useEffect(() => {
-        if (!isDoctor) return
-        fetch('/api/staff').then(r => r.json()).then(j => {
-            if (j.success) {
-                setStaff(j.data)
-                const roleMap: Record<string, string> = {}
-                j.data.forEach((s: StaffMember) => { roleMap[s.id] = s.role })
-                setStaffRoles(roleMap)
-            }
-        })
-    }, [isDoctor])
-
-    const handleUpdateRole = async (staffId: string) => {
-        setSavingStaff(staffId)
-        const res = await fetch(`/api/staff/${staffId}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ role: staffRoles[staffId] }),
-        })
-        setSavingStaff(null)
-        if (res.ok) {
-            showToast('Role updated successfully!')
-            setStaff(prev => prev.map(s => s.id === staffId ? { ...s, role: staffRoles[staffId] } : s))
-        } else {
-            showToast('Failed to update role')
         }
     }
 
@@ -314,7 +313,7 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
                     <div className="grid grid-cols-2 gap-4">
                         <Input
                             label="Clinic Name"
-                            placeholder="Dr. Shetty's Ayur Clinic"
+                            placeholder="Your clinic's name"
                             value={clinicName}
                             onChange={e => setClinicName(e.target.value)}
                             disabled={!isDoctor}
@@ -394,6 +393,77 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
                             disabled={!isDoctor}
                             hint="Medical council registration"
                         />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                        <Input
+                            label="Patient ID Prefix"
+                            placeholder="e.g. PT"
+                            value={uhidPrefix}
+                            onChange={e => setUhidPrefix(e.target.value.toUpperCase())}
+                            disabled={!isDoctor}
+                            hint="New patient IDs look like PT-2026-00001"
+                        />
+                        <Select
+                            label="Financial Year Starts"
+                            options={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))}
+                            value={fyStart}
+                            onChange={e => setFyStart(e.target.value)}
+                            disabled={!isDoctor}
+                        />
+                    </div>
+                    <Select
+                        label="Timezone"
+                        options={TIMEZONES.map(t => ({ value: t, label: t }))}
+                        value={timezone}
+                        onChange={e => setTimezone(e.target.value)}
+                        disabled={!isDoctor}
+                    />
+
+                    {/* Branding */}
+                    <div className="pt-2" style={{ borderTop: '1px solid var(--color-warm-200)' }}>
+                        <div className="flex items-center gap-2 mb-3 mt-3">
+                            <Palette className="w-4 h-4" style={{ color: 'var(--color-forest-700)' }} />
+                            <p className="text-sm font-semibold">Branding</p>
+                        </div>
+                        <div className="flex flex-col gap-4">
+                            <Input label="Tagline" placeholder="e.g. Ayurveda & Wellness" value={tagline}
+                                onChange={e => setTagline(e.target.value)} disabled={!isDoctor} hint="Shown under the clinic name" />
+                            <Input label="Logo URL" placeholder="https://…/logo.png" value={logoUrl}
+                                onChange={e => setLogoUrl(e.target.value)} disabled={!isDoctor} hint="Square PNG or SVG, shown on screens and invoices" />
+                            <div className="grid grid-cols-2 gap-4">
+                                {([['Primary colour', primaryColor, setPrimaryColor], ['Accent colour', accentColor, setAccentColor]] as const).map(([label, value, set]) => (
+                                    <label key={label} className="flex flex-col gap-1.5 text-xs font-medium" style={{ color: 'rgba(44,44,44,0.6)' }}>
+                                        {label}
+                                        <span className="flex items-center gap-2">
+                                            <input type="color" value={value} onChange={e => set(e.target.value.toUpperCase())} disabled={!isDoctor}
+                                                style={{ width: 40, height: 36, border: 'none', background: 'none', padding: 0 }} />
+                                            <input className="input-base flex-1" value={value} onChange={e => set(e.target.value)} disabled={!isDoctor}
+                                                style={{ fontFamily: 'var(--font-mono)' }} />
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
+                            <Input label="Invoice footer" placeholder="e.g. Goods once sold will not be taken back." value={invoiceFooter}
+                                onChange={e => setInvoiceFooter(e.target.value)} disabled={!isDoctor} />
+                        </div>
+                    </div>
+
+                    {/* AI */}
+                    <div className="pt-3" style={{ borderTop: '1px solid var(--color-warm-200)' }}>
+                        <label className="flex items-start gap-3 cursor-pointer">
+                            <input type="checkbox" checked={aiEnabled} onChange={e => setAiEnabled(e.target.checked)} disabled={!isDoctor} className="mt-1" />
+                            <span>
+                                <span className="flex items-center gap-1.5 text-sm font-semibold">
+                                    <Sparkles className="w-4 h-4" style={{ color: 'var(--color-gold-500)' }} /> AI assistant
+                                </span>
+                                <span className="block text-xs mt-0.5" style={{ color: 'rgba(44,44,44,0.55)' }}>
+                                    Note writing, patient history recaps, prescription-to-bill matching and questions about your
+                                    clinic&apos;s numbers. Clinical text is sent to Google Gemini for processing when a feature is used;
+                                    patient names, phone numbers and IDs are not sent. Turn off to disable all AI features.
+                                </span>
+                            </span>
+                        </label>
                     </div>
 
                     {error && (
@@ -504,7 +574,7 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
                     className="rounded-xl px-4 py-3 text-sm"
                     style={{ background: 'var(--color-warm-50)', border: '1px solid var(--color-warm-200)', color: 'rgba(44,44,44,0.6)', fontFamily: 'var(--font-sans)' }}
                 >
-                    Sign-in is handled securely via magic link / OAuth. To change your password, use the "Forgot password" link on the login page.
+                    Sign-in is handled securely via magic link / OAuth. To change your password, use the &ldquo;Forgot password&rdquo; link on the login page.
                 </div>
             </div>
 
@@ -519,55 +589,18 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
                 </div>
             </div>
 
-            {/* Staff Management (doctor only) */}
+            {/* Staff access (doctor only) */}
             {isDoctor && (
                 <div className="card p-6">
-                    <SectionHeader icon={Users2} title="Staff Management" subtitle="Manage clinic staff accounts and role assignments" />
-                    {staff.length === 0 ? (
-                        <p className="text-sm" style={{ color: 'rgba(44,44,44,0.4)', fontFamily: 'var(--font-sans)' }}>
-                            No staff accounts found. Accounts appear here after the user signs in with Google for the first time.
-                        </p>
-                    ) : (
-                        <div className="space-y-2">
-                            {staff.map(member => (
-                                <div key={member.id} className="flex items-center gap-3 px-4 py-3 rounded-xl"
-                                    style={{ background: 'var(--color-warm-50)', border: '1px solid var(--color-warm-100)' }}>
-                                    <div className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-sm font-semibold"
-                                        style={{ background: member.role === 'doctor' ? 'var(--color-forest-50)' : 'rgba(212,168,67,0.12)', color: member.role === 'doctor' ? 'var(--color-forest-700)' : 'var(--color-gold-600)' }}>
-                                        {member.full_name.slice(0, 2).toUpperCase()}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-medium truncate" style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-charcoal)' }}>{member.full_name}</p>
-                                        <p className="text-xs truncate" style={{ color: 'rgba(44,44,44,0.45)', fontFamily: 'var(--font-sans)' }}>{member.email}</p>
-                                    </div>
-                                    <select
-                                        value={staffRoles[member.id] ?? member.role}
-                                        onChange={e => setStaffRoles(prev => ({ ...prev, [member.id]: e.target.value }))}
-                                        className="text-sm px-3 py-1.5 rounded-lg"
-                                        style={{ border: '1px solid var(--color-warm-300)', background: 'white', color: 'var(--color-charcoal)', fontFamily: 'var(--font-sans)' }}
-                                    >
-                                        <option value="frontdesk">Front Desk</option>
-                                        <option value="doctor">Doctor</option>
-                                    </select>
-                                    <Button
-                                        variant="secondary" size="sm"
-                                        loading={savingStaff === member.id}
-                                        icon={<CheckCircle className="w-3.5 h-3.5" />}
-                                        onClick={() => handleUpdateRole(member.id)}
-                                    >
-                                        Save
-                                    </Button>
-                                </div>
-                            ))}
-                        </div>
-                    )}
+                    <SectionHeader icon={Users2} title="Staff Access" subtitle="Approve sign-ins, invite staff and manage roles" />
+                    <StaffManager currentUserId={session.userId} />
                 </div>
             )}
 
             {/* Version */}
             <div className="text-center pb-2">
                 <p className="text-xs" style={{ color: 'rgba(44,44,44,0.3)', fontFamily: 'var(--font-mono)' }}>
-                    Vaidya Desk v1.0.0 · Built by SynkBuilds, Anirudh Girish and Chirag Biradar
+                    {PRODUCT_NAME} v{APP_VERSION}
                 </p>
             </div>
         </div>

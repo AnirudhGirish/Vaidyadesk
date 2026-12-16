@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { appOrigin } from '@/lib/server/origin'
 import Link from 'next/link'
 import { Phone, Mail, Plus, CalendarDays, Receipt } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
@@ -10,7 +11,7 @@ async function fetchAPI(path: string) {
         const { cookies } = await import('next/headers')
         const cookieStore = await cookies()
         const cookieHeader = cookieStore.getAll().map(c => `${c.name}=${c.value}`).join('; ')
-        const base = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+        const base = await appOrigin()
         const res = await fetch(`${base}${path}`, {
             headers: { Cookie: cookieHeader },
             cache: 'no-store',

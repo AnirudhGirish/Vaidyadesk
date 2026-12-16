@@ -92,6 +92,13 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     );
   }
 
+  if (
+    (result.data.status === "cancelled" || result.data.status === "completed") &&
+    auth.profile.role !== "doctor"
+  ) {
+    return errorResponse(ErrorCodes.FORBIDDEN, "Only the doctor can close or cancel a treatment course", 403);
+  }
+
   const db = createServiceClient();
 
   // Get current treatment

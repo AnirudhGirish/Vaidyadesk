@@ -1,4 +1,5 @@
 'use client'
+import { localToday } from '@/lib/utils/dates'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -96,7 +97,7 @@ function AddTreatmentModal({ onClose, onAdded }: { onClose: () => void; onAdded:
     const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null)
     const [selectedService, setSelectedService] = useState<CatalogueService | null>(null)
     const [sessions, setSessions] = useState('1')
-    const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0])
+    const [startDate, setStartDate] = useState(localToday())
     const [notes, setNotes] = useState('')
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -111,7 +112,7 @@ function AddTreatmentModal({ onClose, onAdded }: { onClose: () => void; onAdded:
     }, [])
 
     useEffect(() => {
-        if (patientSearch.length < 2) { setPatients([]); return }
+        if (patientSearch.length < 2) return
         fetch(`/api/patients?search=${encodeURIComponent(patientSearch)}&per_page=8`)
             .then(r => r.json())
             .then(j => setPatients(j.data ?? []))
@@ -168,7 +169,7 @@ function AddTreatmentModal({ onClose, onAdded }: { onClose: () => void; onAdded:
                                 <input type="text" value={patientSearch} onChange={e => { setPatientSearch(e.target.value); setShowPatientDropdown(true) }}
                                     placeholder="Search by name or phone..." className="w-full px-3 py-2 rounded-lg text-sm"
                                     style={{ border: '1px solid var(--color-warm-300)', outline: 'none' }} />
-                                {showPatientDropdown && patients.length > 0 && (
+                                {showPatientDropdown && patientSearch.length >= 2 && patients.length > 0 && (
                                     <div className="absolute z-30 top-full left-0 w-full mt-1 rounded-xl shadow-lg overflow-hidden" style={{ background: 'white', border: '1px solid var(--color-warm-200)' }}>
                                         {patients.map(p => (
                                             <button key={p.id} type="button" onClick={() => { setSelectedPatient(p); setPatientSearch(''); setShowPatientDropdown(false) }}
@@ -268,6 +269,7 @@ export default function TreatmentsPage() {
             .then(j => { setTreatments(j.data ?? []); setLoading(false) })
     }
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount
     useEffect(load, [])
 
     const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 3500) }

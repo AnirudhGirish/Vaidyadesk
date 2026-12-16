@@ -3,23 +3,19 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/middleware/auth";
 import { requireRole } from "@/lib/middleware/role";
 import { createServiceClient } from "@/lib/supabase/server";
-import {
-  successResponse,
-  errorResponse,
-  ErrorCodes,
-} from "@/lib/utils/response";
-import { calculateBillItems, calculateBillTotals } from "@/lib/utils/gst";
-import { createAuditLog } from "@/lib/utils/audit";
+import { callRpc } from "@/lib/supabase/rpc";
+import { successResponse, errorResponse, ErrorCodes } from "@/lib/utils/response";
+import { dbErrorResponse } from "@/lib/utils/rpc";
+import { updateBillSchema } from "@/lib/validations/bill";
+import { amountPaid, computeBill, type PricedItem } from "@/lib/billing/calc";
+import type { Bill, Payment } from "@/types/database";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
-/**
- * GET /api/bills/[id]
- * Get single bill with patient and payment details
- */
-export async function GET(request: NextRequest, { params }: RouteParams) {
+/** GET /api/bills/[id] — bill with patient, payments and amount paid. */
+export async function GET(_request: NextRequest, { params }: RouteParams) {
   const auth = await requireAuth();
   if (auth instanceof Response) return auth;
 
@@ -29,52 +25,24 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   }
   const db = createServiceClient();
 
-  // Get bill with patient details
-  const { data: bill, error } = await db
-    .from("bills")
-    .select(
-      `
-      *,
-      patients(id, full_name, uhid, phone, email, date_of_birth, gender)
-    `,
-    )
-    .eq("id", id)
-    .single();
+  const [{ data: bill, error }, { data: payments }] = await Promise.all([
+    db.from("bills")
+      .select("*, patients(id, full_name, uhid, phone, email, address, date_of_birth, gender)")
+      .eq("id", id)
+      .single(),
+    db.from("payments").select("*").eq("bill_id", id).order("created_at", { ascending: true }),
+  ]);
 
-  if (error || !bill) {
-    return errorResponse(ErrorCodes.NOT_FOUND, "Bill not found", 404);
-  }
+  if (error || !bill) return errorResponse(ErrorCodes.NOT_FOUND, "Bill not found", 404);
 
-  // Get payments for this bill
-  const { data: payments } = await db
-    .from("payments")
-    .select("*")
-    .eq("bill_id", id)
-    .order("payment_date", { ascending: true });
-
-  const billWithPayments = Object.assign({}, bill, {
-    payments: payments ?? [],
-  });
-  return successResponse(billWithPayments);
+  const list = (payments ?? []) as Payment[];
+  return successResponse({ ...(bill as object), payments: list, amount_paid: amountPaid(list) });
 }
 
-// Update bill schema - doctor only
-const UpdateBillSchema = z.object({
-  discount_type: z.enum(["flat", "percentage", "none"]).optional(),
-  discount_value: z.number().min(0).optional(),
-  notes: z.string().optional(),
-  payment_status: z.enum(["paid", "partial", "due", "advance"]).optional(),
-});
-
-/**
- * PUT /api/bills/[id]
- * Update bill - doctor only
- */
+/** PUT /api/bills/[id] — doctor edits discount / notes; totals recomputed server-side. */
 export async function PUT(request: NextRequest, { params }: RouteParams) {
   const auth = await requireAuth();
   if (auth instanceof Response) return auth;
-
-  // Only doctor can update bills
   const forbidden = requireRole(auth, "doctor");
   if (forbidden) return forbidden;
 
@@ -89,106 +57,46 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   } catch {
     return errorResponse(ErrorCodes.VALIDATION_ERROR, "Invalid JSON body", 400);
   }
-
-  const result = UpdateBillSchema.safeParse(body);
-  if (!result.success) {
-    return errorResponse(
-      ErrorCodes.VALIDATION_ERROR,
-      "Validation failed",
-      422,
-      result.error.flatten(),
-    );
+  const parsed = updateBillSchema.safeParse(body);
+  if (!parsed.success) {
+    return errorResponse(ErrorCodes.VALIDATION_ERROR, "Validation failed", 422, parsed.error.flatten());
   }
 
   const db = createServiceClient();
+  const { data: current, error: fetchError } = await db.from("bills").select("*").eq("id", id).single();
+  if (fetchError || !current) return errorResponse(ErrorCodes.NOT_FOUND, "Bill not found", 404);
+  const bill = current as Bill;
 
-  // Get current bill
-  const { data: currentBill, error: fetchError } = await db
-    .from("bills")
-    .select("*")
-    .eq("id", id)
-    .single();
+  const fields: Record<string, unknown> = {};
+  if (parsed.data.notes !== undefined) fields.notes = parsed.data.notes;
 
-  if (fetchError || !currentBill) {
-    return errorResponse(ErrorCodes.NOT_FOUND, "Bill not found", 404);
+  if (parsed.data.discount_type !== undefined || parsed.data.discount_value !== undefined) {
+    const type = parsed.data.discount_type ?? bill.discount_type;
+    const value = type === "none" ? 0 : (parsed.data.discount_value ?? Number(bill.discount_value));
+    const items: PricedItem[] = (bill.bill_items ?? []).map((it) => ({
+      item_id: it.item_id,
+      item_type: it.item_type,
+      name: it.name,
+      quantity: Number(it.quantity),
+      unit_price: Number(it.unit_price),
+      gst_applicable: Boolean(it.gst_applicable),
+      gst_rate: Number(it.gst_rate),
+    }));
+    const c = computeBill(items, type, value);
+    Object.assign(fields, {
+      discount_type: type,
+      discount_value: value,
+      discount_amount: c.discount_amount,
+      total_amount: c.total_amount,
+      gst_breakdown: c.gst_breakdown,
+    });
   }
 
-  const currentBillData = currentBill as Record<string, unknown>;
-
-  // If discount is being updated, recalculate totals
-  let updateData: Record<string, unknown> = { ...result.data };
-
-  if (
-    result.data.discount_type !== undefined ||
-    result.data.discount_value !== undefined
-  ) {
-    const billItems = currentBillData.bill_items as Array<{
-      item_id: string;
-      item_type: "service" | "medicine";
-      name: string;
-      quantity: number;
-      unit_price: number;
-      gst_applicable: boolean;
-      gst_rate: number;
-    }>;
-    const newDiscountType =
-      result.data.discount_type ?? (currentBillData.discount_type as string);
-    const newDiscountValue =
-      result.data.discount_value ?? (currentBillData.discount_value as number);
-
-    const calculatedItems = calculateBillItems(billItems);
-    const totals = calculateBillTotals(
-      calculatedItems,
-      newDiscountType as "flat" | "percentage" | "none",
-      newDiscountValue,
-    );
-
-    // Rebuild GST breakdown
-    const gstBreakdown: Record<number, { taxable: number; gst: number }> = {};
-    for (const item of calculatedItems) {
-      if (item.gst_applicable) {
-        if (!gstBreakdown[item.gst_rate]) {
-          gstBreakdown[item.gst_rate] = { taxable: 0, gst: 0 };
-        }
-        gstBreakdown[item.gst_rate].taxable += item.line_subtotal;
-        gstBreakdown[item.gst_rate].gst += item.gst_amount;
-      }
-    }
-
-    updateData = {
-      ...updateData,
-      discount_amount: totals.discount_amount,
-      total_amount: totals.total_amount,
-      gst_breakdown: Object.entries(gstBreakdown).map(([rate, vals]) => ({
-        rate: parseFloat(rate),
-        taxable_amount: Math.round(vals.taxable * 100) / 100,
-        gst_amount: Math.round(vals.gst * 100) / 100,
-      })),
-    };
+  if (Object.keys(fields).length === 0) {
+    return errorResponse(ErrorCodes.VALIDATION_ERROR, "Nothing to update", 422);
   }
 
-  // Update bill
-  const { data: updatedBill, error: updateError } = await db
-    .from("bills")
-    .update(updateData as never)
-    .eq("id", id)
-    .select()
-    .single();
-
-  if (updateError || !updatedBill) {
-    console.error("Bill update error:", updateError);
-    return errorResponse(
-      ErrorCodes.INTERNAL_ERROR,
-      "Failed to update bill",
-      500,
-    );
-  }
-
-  const oldValues = currentBillData;
-  const newValues = updatedBill as Record<string, unknown>;
-
-  // Create audit log
-  await createAuditLog(auth, "bills", id, "update", oldValues, newValues);
-
-  return successResponse(updatedBill);
+  const { data, error } = await callRpc<Bill>(db, "update_bill", { p_bill_id: id, p_fields: fields, p_actor: auth.userId });
+  if (error || !data) return dbErrorResponse(error, "Failed to update bill");
+  return successResponse(data);
 }

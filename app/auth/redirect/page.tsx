@@ -19,7 +19,12 @@ export default function AuthRedirectPage() {
         const response = await fetch("/api/auth/session");
 
         if (!response.ok) {
-          router.push("/login");
+          // A signed-in but unapproved (or removed) account: end the session
+          // first, otherwise /login would bounce straight back here.
+          const body = await response.json().catch(() => null);
+          await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+          const pending = response.status === 403 || body?.error?.details?.reason === "PENDING_APPROVAL";
+          window.location.href = pending ? "/login?error=pending" : "/login";
           return;
         }
 

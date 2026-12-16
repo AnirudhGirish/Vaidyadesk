@@ -19,6 +19,8 @@ export async function GET(request: NextRequest) {
     const category = searchParams.get("category") ?? "";
     const perPage = Math.min(parseInt(searchParams.get("per_page") ?? "50"), 200);
     const activeOnly = searchParams.get("active_only") !== "false";
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const ids = (searchParams.get("ids") ?? "").split(",").filter((x) => uuidRe.test(x)).slice(0, 100);
 
     const db = createServiceClient();
 
@@ -30,6 +32,7 @@ export async function GET(request: NextRequest) {
         .limit(perPage);
 
     if (activeOnly) svcQuery = svcQuery.eq("is_active", true);
+    if (ids.length) svcQuery = svcQuery.in("id", ids);
     if (search) svcQuery = svcQuery.ilike("name", `%${search}%`);
     if (category) svcQuery = svcQuery.eq("category", category);
 
@@ -41,6 +44,7 @@ export async function GET(request: NextRequest) {
         .limit(perPage);
 
     if (activeOnly) medQuery = medQuery.eq("is_active", true);
+    if (ids.length) medQuery = medQuery.in("id", ids);
     if (search) medQuery = medQuery.ilike("name", `%${search}%`);
 
     const [{ data: services, error: svcErr }, { data: medicines, error: medErr }] =

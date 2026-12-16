@@ -1,5 +1,7 @@
 'use client'
 
+import { localToday } from '@/lib/utils/dates'
+import Link from 'next/link'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search, CalendarDays, Clock, ArrowLeft, X } from 'lucide-react'
@@ -33,7 +35,7 @@ export default function NewAppointmentPage() {
     const dropdownRef = useRef<HTMLDivElement>(null)
 
     // Form fields
-    const [date, setDate] = useState(() => new Date().toISOString().split('T')[0])
+    const [date, setDate] = useState(() => localToday())
     const [time, setTime] = useState('09:00')
     const [duration, setDuration] = useState('30')
     const [notes, setNotes] = useState('')
@@ -204,7 +206,7 @@ export default function NewAppointmentPage() {
                                     className="absolute top-full left-0 right-0 z-40 rounded-xl px-4 py-3 mt-1 text-sm"
                                     style={{ background: 'white', border: '1px solid var(--color-warm-200)', color: 'rgba(44,44,44,0.5)', fontFamily: 'var(--font-sans)' }}
                                 >
-                                    No patients found. <a href="/patients/new" style={{ color: 'var(--color-forest-700)', textDecoration: 'none' }}>Register new patient →</a>
+                                    No patients found. <Link href="/patients/new" style={{ color: 'var(--color-forest-700)', textDecoration: 'none' }}>Register new patient →</Link>
                                 </div>
                             )}
                         </>
@@ -218,7 +220,7 @@ export default function NewAppointmentPage() {
                         icon={<CalendarDays className="w-4 h-4" />}
                         value={date}
                         onChange={e => setDate(e.target.value)}
-                        min={new Date().toISOString().split('T')[0]}
+                        min={localToday()}
                     />
                     <Input
                         label="Time" required type="time"

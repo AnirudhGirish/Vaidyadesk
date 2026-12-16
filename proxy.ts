@@ -106,6 +106,8 @@ export async function proxy(request: NextRequest) {
     path === "/auth/callback" ||
     path === "/auth/redirect" ||
     path.startsWith("/api/auth") ||
+    path === "/api/branding" ||
+    path === "/api/health" ||
     path === "/" ||
     path.startsWith("/_next") ||
     path.includes("favicon") ||

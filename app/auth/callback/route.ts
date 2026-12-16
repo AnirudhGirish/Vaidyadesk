@@ -14,7 +14,6 @@ import type { Database } from '@/types/database'
 export async function GET(request: NextRequest) {
     const { searchParams, origin } = new URL(request.url)
     const code = searchParams.get('code')
-    const next = searchParams.get('next') ?? '/'
 
     if (!code) {
         return NextResponse.redirect(`${origin}/login?error=auth_failed`)
@@ -47,34 +46,33 @@ export async function GET(request: NextRequest) {
         return NextResponse.redirect(`${origin}/login?error=auth_failed`)
     }
 
-    // Use service role client for profiles lookup.
-    // The profiles RLS policy has infinite recursion when accessed via anon key,
-    // so we bypass RLS here. This is safe — user identity is already confirmed above.
+    // Identity is confirmed above; read the staff profile with the service client.
     const adminClient = createServiceClient()
 
     const { data: profileData, error: profileError } = await adminClient
         .from('profiles')
-        .select('role')
+        .select('role, is_active')
         .eq('id', data.session.user.id)
         .single()
 
-    const profile = profileData as { role: string | null } | null
+    const profile = profileData as { role: string | null; is_active: boolean } | null
 
     if (profileError && profileError.code !== 'PGRST116') {
         console.error('Profile fetch error:', profileError)
         return NextResponse.redirect(`${origin}/login?error=profile_failed`)
     }
 
-    // Profile doesn't exist OR role not yet assigned — show pending access page
-    if (!profile || !profile.role) {
-        return NextResponse.redirect(`${origin}/login?error=no_access`)
+    // Signed in with Google but not invited/approved: end the session so the
+    // account holds no access, and explain on the login page.
+    if (!profile || !profile.role || !profile.is_active) {
+        await supabase.auth.signOut()
+        return NextResponse.redirect(`${origin}/login?error=pending`)
     }
 
-    // Redirect based on role
     const roleMap: Record<string, string> = {
         doctor: '/doctor/dashboard',
         frontdesk: '/frontdesk/dashboard',
     }
 
-    return NextResponse.redirect(`${origin}${roleMap[profile.role] ?? next}`)
+    return NextResponse.redirect(`${origin}${roleMap[profile.role] ?? '/auth/redirect'}`)
 }

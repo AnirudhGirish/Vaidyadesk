@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
+import { computeBill } from '@/lib/billing/calc'
 
 interface CatalogueItem {
     id: string
@@ -57,6 +58,24 @@ function calcLine(qty: number, unitPrice: number, gstApplicable: boolean, gstRat
 
 const PAYMENT_MODES = ['cash', 'upi', 'card', 'netbanking', 'cheque']
 
+function lineFromCatalogue(item: CatalogueItem): BillLine {
+    return {
+        item_id: item.id,
+        item_type: item.item_type,
+        name: item.name,
+        category: item.category,
+        unit: item.unit,
+        quantity: 1,
+        unit_price: item.base_price,
+        gst_applicable: item.gst_applicable,
+        gst_rate: item.gst_rate,
+        is_package: item.is_package,
+        current_stock: item.current_stock,
+        track_stock: item.track_stock,
+        ...calcLine(1, item.base_price, item.gst_applicable, item.gst_rate),
+    }
+}
+
 export default function NewBillPage() {
     const router = useRouter()
     const sp = useSearchParams()
@@ -83,6 +102,20 @@ export default function NewBillPage() {
     const [paymentError, setPaymentError] = useState<string>('')
     const [submitting, setSubmitting] = useState(false)
     const [prescriptionPreloaded, setPrescriptionPreloaded] = useState(false)
+    const [rxUnmatched, setRxUnmatched] = useState<string[]>([])
+    const [isDoctor, setIsDoctor] = useState(false)
+    const [maxFrontdeskDiscount, setMaxFrontdeskDiscount] = useState<number | null>(null)
+    const visitId = sp.get('visit_id')
+
+    // Role decides whether rates can be overridden; settings give the discount cap.
+    useEffect(() => {
+        fetch('/api/auth/session').then(r => r.json()).then(j => {
+            if (j.success) setIsDoctor(j.data.role === 'doctor')
+        }).catch(() => {})
+        fetch('/api/settings').then(r => r.json()).then(j => {
+            if (j.success) setMaxFrontdeskDiscount(Number(j.data.max_frontdesk_discount ?? 0))
+        }).catch(() => {})
+    }, [])
 
     // Pre-fill patient from URL
     useEffect(() => {
@@ -106,30 +139,27 @@ export default function NewBillPage() {
                 const data = await res.json()
                 if (!data.success || !data.data) return
 
-                const prescription = data.data
-                if (prescription.medicines?.length > 0) {
-                    const draftLines: BillLine[] = prescription.medicines.map((med: {
-                        medicine_name?: string
-                        name?: string
-                        catalogue_id?: string | null
-                    }) => {
-                        const computed = calcLine(1, 0, false, 0)
-                        return {
-                            item_id: med.catalogue_id ?? crypto.randomUUID(),
-                            item_type: 'medicine' as const,
-                            name: med.medicine_name ?? med.name ?? 'Unknown Medicine',
-                            category: 'medicine',
-                            unit: 'units',
-                            quantity: 1,
-                            unit_price: 0,
-                            gst_applicable: false,
-                            gst_rate: 0,
-                            ...computed,
-                        }
-                    })
-                    setLines(prev => [...prev, ...draftLines])
-                    setPrescriptionPreloaded(true)
+                const meds: Array<{ medicine_id?: string | null; name?: string }> = data.data.medicines ?? []
+                if (meds.length === 0) return
+
+                const ids = [...new Set(meds.map(m => m.medicine_id).filter((x): x is string => !!x))]
+                let catalogueById = new Map<string, CatalogueItem>()
+                if (ids.length > 0) {
+                    const cr = await fetch(`/api/catalogue?ids=${ids.join(',')}&per_page=100`)
+                    const cj = await cr.json()
+                    if (cj.success) catalogueById = new Map((cj.data as CatalogueItem[]).map(i => [i.id, i]))
                 }
+
+                const matched: BillLine[] = []
+                const unmatched: string[] = []
+                for (const m of meds) {
+                    const item = m.medicine_id ? catalogueById.get(m.medicine_id) : undefined
+                    if (!item) { unmatched.push(m.name ?? 'Unnamed medicine'); continue }
+                    matched.push(lineFromCatalogue(item))
+                }
+                if (matched.length) setLines(prev => [...prev, ...matched])
+                setRxUnmatched(unmatched)
+                setPrescriptionPreloaded(true)
             } catch {
                 // Silent fail — prescription pre-population is optional
             }
@@ -149,9 +179,9 @@ export default function NewBillPage() {
 
     // Search patients
     useEffect(() => {
-        if (patientSearch.length < 2) { setPatientResults([]); return }
-        setLoadingPatient(true)
+        if (patientSearch.length < 2) return
         const t = setTimeout(async () => {
+            setLoadingPatient(true)
             const r = await fetch(`/api/patients?search=${encodeURIComponent(patientSearch)}&per_page=5`)
             const j = await r.json()
             setPatientResults(j.data ?? [])
@@ -162,9 +192,9 @@ export default function NewBillPage() {
 
     // Search catalogue
     useEffect(() => {
-        if (catSearch.length < 1) { setCatalogue([]); setShowCatDropdown(false); return }
-        setCatLoading(true)
+        if (catSearch.length < 1) return
         const t = setTimeout(async () => {
+            setCatLoading(true)
             const r = await fetch(`/api/catalogue?search=${encodeURIComponent(catSearch)}&per_page=10`)
             const j = await r.json()
             setCatalogue(j.data ?? [])
@@ -175,22 +205,7 @@ export default function NewBillPage() {
     }, [catSearch])
 
     const addLine = (item: CatalogueItem) => {
-        const computed = calcLine(1, item.base_price, item.gst_applicable, item.gst_rate)
-        setLines(prev => [...prev, {
-            item_id: item.id,
-            item_type: item.item_type,
-            name: item.name,
-            category: item.category,
-            unit: item.unit,
-            quantity: 1,
-            unit_price: item.base_price,
-            gst_applicable: item.gst_applicable,
-            gst_rate: item.gst_rate,
-            is_package: item.is_package,
-            current_stock: item.current_stock,
-            track_stock: item.track_stock,
-            ...computed,
-        }])
+        setLines(prev => [...prev, lineFromCatalogue(item)])
         setCatSearch('')
         setCatalogue([])
         setShowCatDropdown(false)
@@ -207,12 +222,14 @@ export default function NewBillPage() {
 
     const removeLine = (idx: number) => setLines(prev => prev.filter((_, i) => i !== idx))
 
-    const subtotal = lines.reduce((s, l) => s + l.line_subtotal, 0)
-    const totalGst = lines.reduce((s, l) => s + l.gst_amount, 0)
-    const discountAmt = discountType === 'flat' ? discountValue
-        : discountType === 'percentage' ? parseFloat(((subtotal + totalGst) * discountValue / 100).toFixed(2))
-            : 0
-    const grandTotal = Math.max(0, parseFloat((subtotal + totalGst - discountAmt).toFixed(2)))
+    // Same calculator the server uses, so the preview always matches the saved bill.
+    const bill = computeBill(lines, discountType, discountValue)
+    const subtotal = bill.subtotal
+    const totalGst = bill.gst_amount
+    const discountAmt = bill.discount_amount
+    const grandTotal = bill.total_amount
+    const discountOverCap = !isDoctor && maxFrontdeskDiscount !== null && discountAmt > 0
+        && bill.discount_percent > maxFrontdeskDiscount + 1e-9
 
     const paymentStatus = () => {
         const paid = parseFloat(amountPaid) || 0
@@ -225,10 +242,8 @@ export default function NewBillPage() {
     const minInfo = (() => {
         let required = 0
         const breakdown: string[] = []
-        const discountRatio = grandTotal > 0 ? discountAmt / (subtotal + totalGst) : 0
-
-        for (const l of lines) {
-            const itemTotal = l.line_subtotal
+        for (const [i, l] of lines.entries()) {
+            const itemTotal = bill.lines[i]?.line_total ?? 0
             let req = 0
             let label = ''
             if (l.item_type === 'medicine') {
@@ -241,7 +256,7 @@ export default function NewBillPage() {
                 req = itemTotal
                 label = l.category || 'service'
             }
-            const afterDiscount = req * (1 - discountRatio)
+            const afterDiscount = Math.round(req * 100) / 100
             if (afterDiscount > 0) {
                 breakdown.push(`${l.name}: ₹${afterDiscount.toFixed(0)} ${label}`)
             }
@@ -254,6 +269,7 @@ export default function NewBillPage() {
     const handleSubmit = async () => {
         if (!patient) { toast('error', 'Select a patient'); return }
         if (lines.length === 0) { toast('error', 'Add at least one item'); return }
+        if (discountOverCap) { toast('error', `Front desk can give at most ${maxFrontdeskDiscount}% discount`); return }
 
         const paidAmt = parseFloat(amountPaid) || 0
         if (paidAmt < minimumAfterDiscount) {
@@ -265,14 +281,13 @@ export default function NewBillPage() {
 
         const body = {
             patient_id: patient.id,
+            visit_id: visitId ?? undefined,
             items: lines.map(l => ({
                 item_id: l.item_id,
                 item_type: l.item_type,
-                name: l.name,
                 quantity: l.quantity,
-                unit_price: l.unit_price,
-                gst_applicable: l.gst_applicable,
-                gst_rate: l.gst_rate,
+                // Rates come from the catalogue; only the doctor may override them.
+                ...(isDoctor ? { unit_price: l.unit_price } : {}),
             })),
             discount_type: discountType,
             discount_value: discountValue,
@@ -375,7 +390,7 @@ export default function NewBillPage() {
                                     onChange={e => setPatientSearch(e.target.value)}
                                 />
                             </div>
-                            {patientResults.length > 0 && (
+                            {patientSearch.length >= 2 && patientResults.length > 0 && (
                                 <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--color-warm-200)' }}>
                                     {patientResults.map((p, idx) => (
                                         <button
@@ -428,7 +443,12 @@ export default function NewBillPage() {
                             >
                                 <Info className="w-4 h-4 mt-0.5 shrink-0" style={{ color: '#3B82F6' }} />
                                 <span style={{ flex: 1 }}>
-                                    Medicines pre-filled from visit prescription. Please set prices and verify quantities before creating the bill.
+                                    Medicines from the visit prescription were added at catalogue prices. Check quantities before creating the bill.
+                                    {rxUnmatched.length > 0 && (
+                                        <span className="block mt-1" style={{ color: '#9A3412' }}>
+                                            Not in the catalogue, add manually if dispensed: {rxUnmatched.join(', ')}
+                                        </span>
+                                    )}
                                 </span>
                                 <button
                                     onClick={() => setPrescriptionPreloaded(false)}
@@ -452,7 +472,7 @@ export default function NewBillPage() {
                                 <div className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-t-transparent animate-spin"
                                     style={{ borderColor: 'var(--color-forest-400)', borderTopColor: 'transparent' }} />
                             )}
-                            {showCatDropdown && catalogue.length > 0 && (
+                            {showCatDropdown && catSearch.length >= 1 && catalogue.length > 0 && (
                                 <div
                                     className="absolute top-full left-0 right-0 z-40 rounded-xl overflow-hidden mt-1"
                                     style={{ background: 'white', border: '1px solid var(--color-warm-200)', boxShadow: 'var(--shadow-warm-lg)', maxHeight: 280, overflowY: 'auto' }}
@@ -530,12 +550,16 @@ export default function NewBillPage() {
                                                     />
                                                 </td>
                                                 <td className="px-3 py-2.5">
-                                                    <input
-                                                        type="number" min={0} value={l.unit_price}
-                                                        onChange={e => updateLine(idx, 'unit_price', parseFloat(e.target.value) || 0)}
-                                                        className="input-base py-1 text-right"
-                                                        style={{ width: 80, fontFamily: 'var(--font-mono)', fontSize: '0.85rem' }}
-                                                    />
+                                                    {isDoctor ? (
+                                                        <input
+                                                            type="number" min={0} value={l.unit_price}
+                                                            onChange={e => updateLine(idx, 'unit_price', Math.max(0, parseFloat(e.target.value) || 0))}
+                                                            className="input-base py-1 text-right"
+                                                            style={{ width: 80, fontFamily: 'var(--font-mono)', fontSize: '0.85rem' }}
+                                                        />
+                                                    ) : (
+                                                        <span className="text-sm" style={{ fontFamily: 'var(--font-mono)' }}>{l.unit_price.toFixed(2)}</span>
+                                                    )}
                                                 </td>
                                                 <td className="px-3 py-2.5 text-xs" style={{ color: 'rgba(44,44,44,0.5)' }}>
                                                     {l.gst_applicable ? `${l.gst_rate}%` : 'Nil'}<br />
@@ -599,8 +623,15 @@ export default function NewBillPage() {
                                     label={`Discount ${discountType === 'percentage' ? '(%)' : '(₹)'}`}
                                     type="number" min={0}
                                     value={String(discountValue)}
-                                    onChange={e => setDiscountValue(parseFloat(e.target.value) || 0)}
+                                    onChange={e => setDiscountValue(Math.max(0, parseFloat(e.target.value) || 0))}
                                 />
+                            )}
+                            {!isDoctor && maxFrontdeskDiscount !== null && discountType !== 'none' && (
+                                <p className="text-xs" style={{ color: discountOverCap ? '#C0392B' : 'rgba(44,44,44,0.5)' }}>
+                                    {discountOverCap
+                                        ? `This is ${bill.discount_percent.toFixed(1)}% — front desk can give up to ${maxFrontdeskDiscount}%. Ask the doctor for more.`
+                                        : `Front desk can give up to ${maxFrontdeskDiscount}% discount.`}
+                                </p>
                             )}
                         </div>
                     </div>
@@ -624,7 +655,7 @@ export default function NewBillPage() {
                                 <span style={{ fontFamily: 'var(--font-mono)' }}>₹{grandTotal.toFixed(2)}</span>
                             </div>
                         </div>
-                        <Button variant="gold" onClick={() => { setAmountPaid(String(minimumAfterDiscount.toFixed(2))); setPaymentError(''); setStep(3) }} disabled={lines.length === 0} className="w-full">
+                        <Button variant="gold" onClick={() => { setAmountPaid(String(minimumAfterDiscount.toFixed(2))); setPaymentError(''); setStep(3) }} disabled={lines.length === 0 || discountOverCap} className="w-full">
                             Continue to Payment →
                         </Button>
                     </div>

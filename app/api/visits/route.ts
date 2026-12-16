@@ -8,6 +8,8 @@ import {
 } from "@/lib/utils/response";
 import { createVisitSchema } from "@/lib/validations/visit";
 import type { Visit, VisitWithPatient } from "@/types/database";
+import { clinicToday } from "@/lib/clinic/settings";
+import { dbErrorResponse } from "@/lib/utils/rpc";
 
 /**
  * GET /api/visits
@@ -105,6 +107,8 @@ export async function POST(request: NextRequest) {
 
   const visitData = {
     ...result.data,
+    visit_date: result.data.visit_date ?? (await clinicToday()),
+    status: "waiting",
     created_by: auth.userId,
   };
 
@@ -114,13 +118,7 @@ export async function POST(request: NextRequest) {
     .select()
     .single();
 
-  if (error) {
-    return errorResponse(
-      ErrorCodes.INTERNAL_ERROR,
-      "Failed to create visit",
-      500,
-    );
-  }
+  if (error) return dbErrorResponse(error, "Patient already has an open visit today");
 
   return successResponse(data as Visit, undefined, 201);
 }

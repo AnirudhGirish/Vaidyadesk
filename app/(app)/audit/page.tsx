@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { appOrigin } from '@/lib/server/origin'
 import AuditClient from './AuditClient'
 
 interface SearchParams {
@@ -13,7 +14,7 @@ async function fetchAuditLogs(searchParams: SearchParams) {
     const { cookies } = await import('next/headers')
     const cookieStore = await cookies()
     const cookieHeader = cookieStore.getAll().map(c => `${c.name}=${c.value}`).join('; ')
-    const base = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+    const base = await appOrigin()
 
     const params = new URLSearchParams()
     if (searchParams.table) params.set('table', searchParams.table)
@@ -31,7 +32,7 @@ async function fetchAuditLogs(searchParams: SearchParams) {
     if (res.status === 403) return null
     if (!res.ok) return { logs: [], total: 0 }
     const json = await res.json()
-    return json.success ? { logs: json.data ?? [], total: json.pagination?.total ?? 0 } : { logs: [], total: 0 }
+    return json.success ? { logs: json.data ?? [], total: json.meta?.total ?? 0 } : { logs: [], total: 0 }
 }
 
 interface PageProps {

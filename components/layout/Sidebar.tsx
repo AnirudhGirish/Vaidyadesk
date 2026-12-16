@@ -5,7 +5,7 @@ import {
     LayoutDashboard, Users, UserRound, CalendarDays,
     Receipt, BookOpen, BarChart3, Settings, LogOut, ClipboardList, ShieldCheck, Package
 } from 'lucide-react'
-import { VaidyaLogo } from '@/components/common/VaidyaLogo'
+import { BrandMark } from '@/components/common/BrandMark'
 import { cn } from '@/lib/utils/cn'
 
 interface NavItem {
@@ -41,9 +41,12 @@ interface SidebarProps {
     role: string
     fullName: string
     email: string
+    clinicName: string
+    tagline?: string | null
+    logoUrl?: string | null
 }
 
-export function Sidebar({ role, fullName, email }: SidebarProps) {
+export function Sidebar({ role, fullName, email, clinicName, tagline, logoUrl }: SidebarProps) {
     const pathname = usePathname()
     const navItems = role === 'doctor' ? doctorNav : frontdeskNav
 
@@ -74,18 +77,20 @@ export function Sidebar({ role, fullName, email }: SidebarProps) {
                     className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
                     style={{ background: 'rgba(184,146,42,0.25)' }}
                 >
-                    <VaidyaLogo className="w-5 h-5" style={{ color: 'var(--color-gold-400)' }} />
+                    <BrandMark logoUrl={logoUrl} size={logoUrl ? 32 : 20} />
                 </div>
                 <div className="min-w-0">
                     <p
                         className="font-semibold leading-tight truncate"
                         style={{ fontFamily: 'var(--font-display)', fontSize: '1.1rem', color: 'white' }}
                     >
-                        Dr. Shetty&apos;s
+                        {clinicName}
                     </p>
-                    <p className="text-xs tracking-widest" style={{ color: 'var(--color-gold-400)', fontFamily: 'var(--font-sans)' }}>
-                        AYUR CLINIC
-                    </p>
+                    {tagline && (
+                        <p className="text-xs tracking-widest uppercase truncate" style={{ color: 'var(--color-gold-400)', fontFamily: 'var(--font-sans)' }}>
+                            {tagline}
+                        </p>
+                    )}
                 </div>
             </div>
 

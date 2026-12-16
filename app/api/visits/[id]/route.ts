@@ -8,7 +8,10 @@ import {
   ErrorCodes,
 } from "@/lib/utils/response";
 import { updateVisitSchema } from "@/lib/validations/visit";
-import type { Visit, VisitWithPatient } from "@/types/database";
+import type { Visit, VisitStatus, VisitWithPatient } from "@/types/database";
+import { checkVisitTransition } from "@/lib/visits/status";
+import { clinicToday } from "@/lib/clinic/settings";
+import { dbErrorResponse } from "@/lib/utils/rpc";
 import { autoMarkTreatmentSession } from "@/lib/utils/treatment";
 
 interface RouteParams {
@@ -94,61 +97,44 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   }
 
   const db = createServiceClient();
+  const isDoctor = auth.profile.role === "doctor";
 
-  // Frontdesk cannot update clinical fields
-  if (auth.profile.role === "frontdesk") {
-    const { doctor_notes, internal_notes, ...allowedFields } = result.data;
-    if (doctor_notes !== undefined || internal_notes !== undefined) {
-      return errorResponse(
-        ErrorCodes.FORBIDDEN,
-        "Frontdesk cannot update clinical notes",
-        403,
-      );
-    }
+  const { data: existing } = await db.from("visits").select("id, patient_id, status, visit_date").eq("id", id).maybeSingle();
+  if (!existing) return errorResponse(ErrorCodes.NOT_FOUND, "Visit not found", 404);
+  const current = existing as { id: string; patient_id: string; status: VisitStatus; visit_date: string };
 
-    // Allow only status updates for frontdesk
-    const updateData = { status: allowedFields.status };
-
-    const { data, error } = await db
-      .from("visits")
-      .update(updateData as never)
-      .eq("id", id)
-      .select()
-      .single();
-
-    if (error || !data) {
-      return errorResponse(ErrorCodes.NOT_FOUND, "Visit not found", 404);
-    }
-
-    return successResponse(data as Visit);
+  // Front desk may only move the visit through the queue, never edit clinical notes.
+  const { doctor_notes, internal_notes, chief_complaint, current_symptoms, status } = result.data;
+  if (!isDoctor && (doctor_notes !== undefined || internal_notes !== undefined || current_symptoms !== undefined)) {
+    return errorResponse(ErrorCodes.FORBIDDEN, "Only the doctor can edit clinical notes", 403);
   }
 
-  // Doctor can update all fields
-  const { data, error } = await db
-    .from("visits")
-    .update(result.data as never)
-    .eq("id", id)
-    .select()
-    .single();
-
-  if (error || !data) {
-    return errorResponse(ErrorCodes.NOT_FOUND, "Visit not found", 404);
+  if (status !== undefined) {
+    const check = checkVisitTransition(current.status, status, auth.profile.role);
+    if (!check.ok) return errorResponse(ErrorCodes.CONFLICT, check.message, 409);
   }
 
-  const visitData = data as Visit;
+  const update: Record<string, unknown> = {};
+  if (status !== undefined) update.status = status;
+  if (chief_complaint !== undefined) update.chief_complaint = chief_complaint;
+  if (isDoctor) {
+    if (doctor_notes !== undefined) update.doctor_notes = doctor_notes;
+    if (internal_notes !== undefined) update.internal_notes = internal_notes;
+    if (current_symptoms !== undefined) update.current_symptoms = current_symptoms;
+  }
+  if (Object.keys(update).length === 0) return successResponse(current);
 
-  // Auto-mark treatment session when visit completed
-  if (result.data.status === "completed") {
-    try {
-      await autoMarkTreatmentSession(visitData.patient_id, id, auth.userId, db);
-    } catch (sessionError) {
-      return successResponse({
-        visit: visitData,
-        warning:
-          "Visit marked complete but session auto-mark failed. Please mark the session manually.",
-      });
-    }
+  const { data, error } = await db.from("visits").update(update as never).eq("id", id).select().single();
+  if (error || !data) return dbErrorResponse(error, "Failed to update visit");
+
+  let notice: string | undefined;
+  let sessionMarked: string | undefined;
+  if (status === "completed" && current.status !== "completed") {
+    const today = await clinicToday();
+    const r = await autoMarkTreatmentSession(db, current.patient_id, current.visit_date <= today ? current.visit_date : today, auth.userId);
+    notice = r.notice;
+    sessionMarked = r.marked;
   }
 
-  return successResponse(visitData);
+  return successResponse({ ...(data as Visit), notice, session_marked: sessionMarked });
 }

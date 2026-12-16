@@ -1,4 +1,5 @@
 'use client'
+import { localToday } from '@/lib/utils/dates'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { useState, useEffect } from 'react'
@@ -29,6 +30,8 @@ export default function NewPatientPage() {
     const { toast } = useToast()
     const [showEmergency, setShowEmergency] = useState(false)
     const [phoneError, setPhoneError] = useState<string | null>(null)
+    const [dupMatches, setDupMatches] = useState<Array<{ id: string; uhid: string; full_name: string }> | null>(null)
+    const [pendingPayload, setPendingPayload] = useState<Record<string, unknown> | null>(null)
     const [registeredPatient, setRegisteredPatient] = useState<{ id: string; uhid: string; full_name: string } | null>(null)
     const [userRole, setUserRole] = useState<string>('frontdesk')
 
@@ -43,32 +46,41 @@ export default function NewPatientPage() {
         defaultValues: { gender: 'male', patient_type: 'new' },
     })
 
-    const onSubmit = async (data: FormData) => {
-        setPhoneError(null)
-        // Clean empty optional fields
-        const payload = Object.fromEntries(
-            Object.entries(data).filter(([, v]) => v !== '' && v !== undefined)
-        )
+    const submitPayload = async (payload: Record<string, unknown>, confirmDuplicate = false) => {
         const res = await fetch('/api/patients', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
+            body: JSON.stringify(confirmDuplicate ? { ...payload, confirm_duplicate_phone: true } : payload),
         })
         const json = await res.json()
 
-        if (res.status === 409) {
-            const uhid = json.details?.uhid
-            setPhoneError(`Phone already registered${uhid ? ` — UHID: ${uhid}` : ''}`)
+        // Family members often share a phone: show who has it and let staff confirm.
+        if (res.status === 409 && json.error?.code === 'DUPLICATE_PHONE') {
+            setDupMatches(json.error.details?.matches ?? [])
+            setPendingPayload(payload)
+            setPhoneError('This number is already registered')
             return
         }
         if (!res.ok) {
-            toast('error', json.message ?? 'Failed to register patient')
+            toast('error', json.error?.message ?? 'Failed to register patient')
             return
         }
+        setDupMatches(null)
+        setPendingPayload(null)
 
         const patient = json.data
         toast('success', `Patient registered — UHID: ${patient.uhid}`)
         setRegisteredPatient({ id: patient.id, uhid: patient.uhid, full_name: patient.full_name })
+    }
+
+    const onSubmit = async (data: FormData) => {
+        setPhoneError(null)
+        setDupMatches(null)
+        // Clean empty optional fields
+        const payload = Object.fromEntries(
+            Object.entries(data).filter(([, v]) => v !== '' && v !== undefined)
+        )
+        await submitPayload(payload)
     }
 
     const sectionLabel = (text: string) => (
@@ -154,7 +166,7 @@ export default function NewPatientPage() {
                             label="Date of Birth"
                             type="date"
                             required
-                            max={new Date().toISOString().split('T')[0]}
+                            max={localToday()}
                             error={errors.date_of_birth?.message}
                             {...register('date_of_birth', {
                                 required: 'Date of birth is required',
@@ -189,6 +201,23 @@ export default function NewPatientPage() {
                     {/* Contact Details */}
                     {sectionLabel('Contact Details')}
                     <div className="grid md:grid-cols-2 gap-5 mb-8">
+                        {dupMatches && dupMatches.length > 0 && (
+                            <div className="md:col-span-2 rounded-xl px-4 py-3 text-sm" style={{ background: '#FFF8E1', border: '1px solid #F0D68A', color: '#7A5D00' }}>
+                                <p className="font-medium mb-1">This phone number is already registered to:</p>
+                                <ul className="mb-2">
+                                    {dupMatches.map(m => (
+                                        <li key={m.id}>
+                                            <Link href={`/patients/${m.id}`} style={{ color: 'var(--color-forest-700)' }}>{m.full_name}</Link>
+                                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem' }}> · {m.uhid}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <Button type="button" variant="secondary" size="sm"
+                                    onClick={() => pendingPayload && submitPayload(pendingPayload, true)}>
+                                    Register as a new family member anyway
+                                </Button>
+                            </div>
+                        )}
                         <Input
                             label="Phone"
                             type="tel"

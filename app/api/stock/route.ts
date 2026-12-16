@@ -2,11 +2,8 @@
 import { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { createServiceClient } from "@/lib/supabase/server";
-import {
-  successResponse,
-  errorResponse,
-  ErrorCodes,
-} from "@/lib/utils/response";
+import { successResponse } from "@/lib/utils/response";
+import { dbErrorResponse } from "@/lib/utils/rpc";
 
 /**
  * GET /api/stock
@@ -38,7 +35,7 @@ export async function GET(request: NextRequest) {
 
   // Fetch medicines
   if (itemType === "all" || itemType === "medicine") {
-    let query = db
+    const query = db
       .from("catalogue_medicines")
       .select(
         "id, name, current_stock, low_stock_threshold, unit, track_stock, is_active",
@@ -47,16 +44,9 @@ export async function GET(request: NextRequest) {
       .eq("is_active", true)
       .order("name");
 
-    if (lowStockOnly) {
-      // Filter where current_stock <= low_stock_threshold
-      query = query.filter(
-        "current_stock",
-        "lte",
-        "low_stock_threshold" as any,
-      );
-    }
 
-    const { data } = await query;
+    const { data, error } = await query;
+    if (error) return dbErrorResponse(error, "Failed to fetch stock");
     if (data) {
       results.push(
         ...(data as any[]).map((m) => ({
@@ -69,7 +59,7 @@ export async function GET(request: NextRequest) {
 
   // Fetch services (only tracked ones)
   if (itemType === "all" || itemType === "service") {
-    let query = db
+    const query = db
       .from("catalogue_services")
       .select(
         "id, name, current_stock, low_stock_threshold, unit, track_stock, is_active",
@@ -78,15 +68,9 @@ export async function GET(request: NextRequest) {
       .eq("is_active", true)
       .order("name");
 
-    if (lowStockOnly) {
-      query = query.filter(
-        "current_stock",
-        "lte",
-        "low_stock_threshold" as any,
-      );
-    }
 
-    const { data } = await query;
+    const { data, error } = await query;
+    if (error) return dbErrorResponse(error, "Failed to fetch stock");
     if (data) {
       results.push(
         ...(data as any[]).map((s) => ({
@@ -97,7 +81,7 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // If low_stock filter, do it client-side for cross-column comparison
+  // PostgREST cannot compare two columns, so the low-stock filter runs here.
   const finalResults = lowStockOnly
     ? results.filter((r) => r.current_stock <= r.low_stock_threshold)
     : results;

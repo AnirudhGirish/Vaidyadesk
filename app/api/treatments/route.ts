@@ -8,6 +8,8 @@ import {
   ErrorCodes,
 } from "@/lib/utils/response";
 import { createAuditLog } from "@/lib/utils/audit";
+import { clinicToday } from "@/lib/clinic/settings";
+import { addDays } from "@/lib/utils/dates";
 
 /**
  * GET /api/treatments
@@ -78,7 +80,7 @@ const CreateTreatmentSchema = z.object({
   patient_id: z.string().uuid(),
   visit_id: z.string().uuid().optional(),
   service_id: z.string().uuid(),
-  service_name: z.string(),
+  service_name: z.string().optional(),
   package_days: z.number().int().positive().optional(),
   sessions_total: z.number().int().positive(),
   start_date: z
@@ -131,31 +133,22 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Calculate end date if it's a package
-  let endDate: string | null = null;
-  const serviceData = service as {
-    duration_type: string;
-    package_days: number | null;
-  };
-  if (serviceData.duration_type === "package" && result.data.package_days) {
-    const start = result.data.start_date
-      ? new Date(result.data.start_date)
-      : new Date();
-    const end = new Date(start);
-    end.setDate(end.getDate() + result.data.package_days);
-    endDate = end.toISOString().split("T")[0];
-  }
+  const serviceData = service as { name: string; duration_type: string; package_days: number | null };
+  const startDate = result.data.start_date ?? (await clinicToday());
+  const packageDays = result.data.package_days ?? serviceData.package_days;
+  // Planned end date for a package course; replaced by the actual date on completion.
+  const endDate =
+    serviceData.duration_type === "package" && packageDays ? addDays(startDate, packageDays - 1) : null;
 
   const patientData = {
     patient_id: result.data.patient_id,
     visit_id: result.data.visit_id ?? null,
     service_id: result.data.service_id,
-    service_name: result.data.service_name,
-    package_days: result.data.package_days ?? serviceData.package_days,
+    service_name: serviceData.name,
+    package_days: packageDays,
     sessions_total: result.data.sessions_total,
     sessions_consumed: 0,
-    start_date:
-      result.data.start_date ?? new Date().toISOString().split("T")[0],
+    start_date: startDate,
     end_date: endDate,
     status: "active",
     notes: result.data.notes ?? null,

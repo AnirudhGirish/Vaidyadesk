@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/middleware/auth";
 import { requireRole } from "@/lib/middleware/role";
 import { createServiceClient } from "@/lib/supabase/server";
+import { clinicToday } from "@/lib/clinic/settings";
 import {
   successResponse,
   errorResponse,
@@ -127,9 +128,10 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       .select("id")
       .eq("appointment_date", newDate)
       .eq("appointment_time", newTime)
-      .eq("status", "scheduled")
+      .in("status", ["scheduled", "confirmed"])
       .neq("id", id)
-      .single();
+      .limit(1)
+      .maybeSingle();
 
     if (conflict) {
       return errorResponse(
@@ -161,7 +163,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
   // If status changed to 'arrived', ensure patient is in today's queue
   if (updatedAppointment.status === "arrived") {
-    const today = new Date().toISOString().split("T")[0];
+    const today = await clinicToday();
 
     // Check if patient is already actively in the queue today
     const { data: existingVisit } = await db

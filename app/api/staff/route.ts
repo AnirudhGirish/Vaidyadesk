@@ -1,34 +1,25 @@
-import { NextRequest } from 'next/server'
-import { requireAuth } from '@/lib/middleware/auth'
-import { requireRole } from '@/lib/middleware/role'
-import { createServiceClient } from '@/lib/supabase/server'
-import { successResponse, errorResponse, ErrorCodes } from '@/lib/utils/response'
+import { requireAuth } from "@/lib/middleware/auth";
+import { requireRole } from "@/lib/middleware/role";
+import { createServiceClient } from "@/lib/supabase/server";
+import { successResponse } from "@/lib/utils/response";
+import { dbErrorResponse } from "@/lib/utils/rpc";
 
-/**
- * GET /api/staff
- * List all staff profiles (doctor only)
- */
+/** GET /api/staff — staff accounts (approved and pending) plus open invites. Doctor only. */
 export async function GET() {
-    const auth = await requireAuth()
-    if (auth instanceof Response) return auth
-    const forbidden = requireRole(auth, 'doctor')
-    if (forbidden) return forbidden
+  const auth = await requireAuth();
+  if (auth instanceof Response) return auth;
+  const forbidden = requireRole(auth, "doctor");
+  if (forbidden) return forbidden;
 
-    const db = createServiceClient()
-    const { data, error } = await db
-        .from('profiles')
-        .select('id, email, full_name, role, created_at')
-        .order('created_at', { ascending: false })
+  const db = createServiceClient();
+  const [staff, invites] = await Promise.all([
+    db.from("profiles")
+      .select("id, email, full_name, role, is_active, approved_at, created_at")
+      .order("is_active", { ascending: true })
+      .order("created_at", { ascending: false }),
+    db.from("staff_invites").select("email, role, created_at, accepted_at").is("accepted_at", null).order("created_at"),
+  ]);
 
-    if (error) return errorResponse(ErrorCodes.INTERNAL_ERROR, 'Failed to fetch staff', 500)
-    return successResponse(data)
-}
-
-/**
- * PUT /api/staff/[id]
- * Update a staff member's role (doctor only)
- */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function PUT(request: NextRequest) {
-    return errorResponse(ErrorCodes.NOT_FOUND, 'Use /api/staff/[id] route', 404)
+  if (staff.error) return dbErrorResponse(staff.error, "Failed to fetch staff");
+  return successResponse({ staff: staff.data ?? [], invites: invites.data ?? [] });
 }

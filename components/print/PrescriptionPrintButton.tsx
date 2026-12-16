@@ -44,7 +44,7 @@ export function PrescriptionPrintButton({ visitId, visitDate, patientId }: Presc
             const session = sessionJson
 
             const clinic: ClinicInfo = {
-                clinic_name: settings?.clinic_name ?? "Dr. Shetty's Ayur Clinic",
+                clinic_name: settings?.clinic_name ?? '',
                 address: settings?.address ?? '',
                 phone: settings?.phone ?? '',
                 gst_number: settings?.gst_number ?? '',

@@ -1,4 +1,5 @@
 'use client'
+import { localToday } from '@/lib/utils/dates'
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -64,6 +65,7 @@ export default function QueueClient({ role }: { role: string }) {
     }, [])
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch; state is set after the await
         fetchQueue()
 
         // Real-time subscription
@@ -71,7 +73,7 @@ export default function QueueClient({ role }: { role: string }) {
             process.env.NEXT_PUBLIC_SUPABASE_URL!,
             process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
         )
-        const today = new Date().toISOString().split('T')[0]
+        const today = localToday()
         const channel = supabase
             .channel('queue-updates')
             .on('postgres_changes', {
@@ -138,7 +140,7 @@ export default function QueueClient({ role }: { role: string }) {
             setAddModal(false); setSelectedPatient(null); setSearch(''); setComplaint(''); fetchQueue()
         } else {
             const json = await res.json()
-            toast('error', json.message ?? 'Failed to add to queue')
+            toast('error', json.error?.message ?? 'Failed to add to queue')
         }
     }
 

@@ -1,67 +1,32 @@
 import { NextRequest } from "next/server";
-import { z } from "zod";
 import { requireAuth } from "@/lib/middleware/auth";
 import { requireRole } from "@/lib/middleware/role";
 import { createServiceClient } from "@/lib/supabase/server";
-import {
-  successResponse,
-  errorResponse,
-  ErrorCodes,
-} from "@/lib/utils/response";
+import { successResponse, errorResponse, ErrorCodes } from "@/lib/utils/response";
+import { dbErrorResponse } from "@/lib/utils/rpc";
 import { createAuditLog } from "@/lib/utils/audit";
+import { updateSettingsSchema } from "@/lib/validations/settings";
+import { getClinicSettings, invalidateClinicSettings } from "@/lib/clinic/settings";
 
-/**
- * GET /api/settings
- * Get clinic settings (both roles can access)
- */
-export async function GET(request: NextRequest) {
+/** GET /api/settings — clinic settings for signed-in staff. */
+export async function GET() {
   const auth = await requireAuth();
   if (auth instanceof Response) return auth;
 
-  const db = createServiceClient();
-
-  const { data: settings, error } = await db
-    .from("clinic_settings")
-    .select("*")
-    .single();
-
-  if (error || !settings) {
-    return errorResponse(
-      ErrorCodes.NOT_FOUND,
-      "Clinic settings not found",
-      404,
-    );
+  const settings = await getClinicSettings();
+  // owner_email is only relevant to the doctor managing access.
+  if (auth.profile.role !== "doctor") {
+    const { owner_email: _owner, ...rest } = settings;
+    void _owner;
+    return successResponse(rest);
   }
-
-  // Return safe settings (hide sensitive data if any)
   return successResponse(settings);
 }
 
-// Update settings schema - doctor only
-const UpdateSettingsSchema = z.object({
-  clinic_name: z.string().min(1).optional(),
-  address: z.string().optional(),
-  phone: z.string().optional(),
-  email: z.string().email().optional().or(z.literal("")),
-  gst_number: z.string().optional(),
-  logo_url: z.string().optional(),
-  default_gst_rate: z.number().min(0).max(28).optional(),
-  max_frontdesk_discount: z.number().min(0).max(100).optional(),
-  bill_prefix: z.string().min(1).optional(),
-  financial_year_start_month: z.number().min(1).max(12).optional(),
-  doctor_qualification: z.string().max(200).optional(),
-  doctor_registration: z.string().max(100).optional(),
-});
-
-/**
- * PUT /api/settings
- * Update clinic settings - doctor only
- */
+/** PUT /api/settings — doctor only. */
 export async function PUT(request: NextRequest) {
   const auth = await requireAuth();
   if (auth instanceof Response) return auth;
-
-  // Only doctor can update settings
   const forbidden = requireRole(auth, "doctor");
   if (forbidden) return forbidden;
 
@@ -72,63 +37,31 @@ export async function PUT(request: NextRequest) {
     return errorResponse(ErrorCodes.VALIDATION_ERROR, "Invalid JSON body", 400);
   }
 
-  const result = UpdateSettingsSchema.safeParse(body);
+  const result = updateSettingsSchema.safeParse(body);
   if (!result.success) {
+    const first = result.error.issues[0];
     return errorResponse(
       ErrorCodes.VALIDATION_ERROR,
-      "Validation failed",
+      first ? `${first.path.join(".")}: ${first.message}` : "Validation failed",
       422,
       result.error.flatten(),
     );
   }
 
   const db = createServiceClient();
+  const { data: current, error: fetchError } = await db.from("clinic_settings").select("*").limit(1).single();
+  if (fetchError || !current) return errorResponse(ErrorCodes.NOT_FOUND, "Clinic settings not found", 404);
+  const before = current as Record<string, unknown>;
 
-  // Get current settings
-  const { data: currentSettings, error: fetchError } = await db
-    .from("clinic_settings")
-    .select("*")
-    .single();
-
-  if (fetchError || !currentSettings) {
-    return errorResponse(
-      ErrorCodes.NOT_FOUND,
-      "Clinic settings not found",
-      404,
-    );
-  }
-
-  const currentData = currentSettings as Record<string, unknown>;
-
-  // Update settings
   const { data: settings, error } = await db
     .from("clinic_settings")
-    .update({
-      ...result.data,
-      updated_by: auth.userId,
-    } as never)
-    .eq("id", currentData.id as string)
+    .update({ ...result.data, updated_by: auth.userId } as never)
+    .eq("id", before.id as string)
     .select()
     .single();
+  if (error || !settings) return dbErrorResponse(error, "Failed to update settings");
 
-  if (error || !settings) {
-    console.error("Settings update error:", error);
-    return errorResponse(
-      ErrorCodes.INTERNAL_ERROR,
-      "Failed to update settings",
-      500,
-    );
-  }
-
-  // S7 — Audit log for settings update
-  await createAuditLog(
-    auth,
-    "clinic_settings",
-    currentData.id as string,
-    "update",
-    currentData,
-    settings as Record<string, unknown>,
-  );
-
+  invalidateClinicSettings();
+  await createAuditLog(auth, "clinic_settings", before.id as string, "update", before, settings as Record<string, unknown>);
   return successResponse(settings);
 }

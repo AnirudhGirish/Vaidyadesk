@@ -1,7 +1,9 @@
 import Link from 'next/link'
 import { Leaf } from 'lucide-react'
+import { getPublicBranding } from '@/lib/clinic/settings'
 
-export default function NotFound() {
+export default async function NotFound() {
+    const { clinic_name } = await getPublicBranding()
     return (
         <div
             className="min-h-screen flex items-center justify-center p-6"
@@ -71,7 +73,7 @@ export default function NotFound() {
                     className="text-xs mt-8"
                     style={{ color: 'rgba(44,44,44,0.3)', fontFamily: 'var(--font-mono)' }}
                 >
-                    Dr. Shetty&apos;s Ayur Clinic
+                    {clinic_name}
                 </p>
             </div>
         </div>

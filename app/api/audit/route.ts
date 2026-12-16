@@ -2,6 +2,9 @@ import { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { requireRole } from "@/lib/middleware/role";
 import { createServiceClient } from "@/lib/supabase/server";
+import { getClinicSettings } from "@/lib/clinic/settings";
+import { addDays, isIsoDate, startOfDayUtc } from "@/lib/utils/dates";
+import { pageParams } from "@/lib/utils/pagination";
 import {
   successResponse,
   errorResponse,
@@ -11,7 +14,7 @@ import {
 /**
  * GET /api/audit
  * Get audit logs - doctor only
- * Query params: table, record_id, from_date, to_date, page, per_page
+ * Query params: table, record_id, action, from_date, to_date, page, per_page
  */
 export async function GET(request: NextRequest) {
   const auth = await requireAuth();
@@ -26,10 +29,9 @@ export async function GET(request: NextRequest) {
   const recordId = searchParams.get("record_id");
   const fromDate = searchParams.get("from_date");
   const toDate = searchParams.get("to_date");
-  const page = parseInt(searchParams.get("page") ?? "1");
-  const perPage = parseInt(searchParams.get("per_page") ?? "20");
-  const from = (page - 1) * perPage;
-  const to = from + perPage - 1;
+  const action = searchParams.get("action")?.toLowerCase();
+  const { page, perPage, from, to } = pageParams(searchParams);
+  const tz = (await getClinicSettings()).timezone;
 
   const db = createServiceClient();
 
@@ -62,12 +64,16 @@ export async function GET(request: NextRequest) {
     query = query.eq("record_id", recordId);
   }
 
-  if (fromDate) {
-    query = query.gte("created_at", fromDate);
+  if (action === "create" || action === "update" || action === "delete") {
+    query = query.eq("action", action);
   }
 
-  if (toDate) {
-    query = query.lte("created_at", toDate);
+  if (isIsoDate(fromDate)) {
+    query = query.gte("created_at", startOfDayUtc(fromDate, tz));
+  }
+
+  if (isIsoDate(toDate)) {
+    query = query.lt("created_at", startOfDayUtc(addDays(toDate, 1), tz));
   }
 
   const { data, error, count } = await query;

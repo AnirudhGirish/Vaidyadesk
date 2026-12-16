@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { requireRole } from "@/lib/middleware/role";
 import { createServiceClient } from "@/lib/supabase/server";
+import { getClinicSettings } from "@/lib/clinic/settings";
+import { addDays, isIsoDate, startOfDayUtc } from "@/lib/utils/dates";
 import {
   successResponse,
   errorResponse,
@@ -32,12 +34,14 @@ export async function GET(request: NextRequest) {
     .from("patients")
     .select("id, patient_type, referred_by, created_at", { count: "exact" });
 
-  if (fromDate) {
-    query = query.gte("created_at", fromDate);
+  // created_at is a timestamp: filter by whole clinic-local days.
+  const tz = (await getClinicSettings()).timezone;
+  if (isIsoDate(fromDate)) {
+    query = query.gte("created_at", startOfDayUtc(fromDate, tz));
   }
 
-  if (toDate) {
-    query = query.lte("created_at", toDate);
+  if (isIsoDate(toDate)) {
+    query = query.lt("created_at", startOfDayUtc(addDays(toDate, 1), tz));
   }
 
   const { data: patients, error } = await query;

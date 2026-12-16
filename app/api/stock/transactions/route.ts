@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/middleware/auth";

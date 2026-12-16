@@ -1,31 +1,26 @@
 import { notFound } from 'next/navigation'
+import { redirect } from 'next/navigation'
+import { createServiceClient } from '@/lib/supabase/server'
+import { getClinicSettings } from '@/lib/clinic/settings'
+import { getStaffSession } from '@/lib/server/session'
+import { invoiceView } from '@/lib/billing/invoice'
 import Link from 'next/link'
 import { Badge } from '@/components/ui/Badge'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
 import BillActions from './BillActions'
 
-async function fetchBill(id: string) {
-    const { cookies } = await import('next/headers')
-    const cookieStore = await cookies()
-    const cookieHeader = cookieStore.getAll().map(c => `${c.name}=${c.value}`).join('; ')
-    const base = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
-    const res = await fetch(`${base}/api/bills/${id}`, {
-        headers: { Cookie: cookieHeader }, cache: 'no-store',
-    })
-    if (!res.ok) return null
-    const json = await res.json()
-    return json.success ? json.data : null
-}
-
-async function fetchSettings() {
-    const { cookies } = await import('next/headers')
-    const cookieStore = await cookies()
-    const cookieHeader = cookieStore.getAll().map(c => `${c.name}=${c.value}`).join('; ')
-    const base = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
-    const res = await fetch(`${base}/api/settings`, { headers: { Cookie: cookieHeader }, cache: 'no-store' })
-    if (!res.ok) return null
-    const json = await res.json()
-    return json.success ? json.data : null
+async function loadBill(id: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return null
+    const db = createServiceClient()
+    const [{ data: bill }, { data: payments }] = await Promise.all([
+        db.from('bills')
+            .select('*, patients(id, full_name, uhid, phone, email, date_of_birth, gender)')
+            .eq('id', id)
+            .maybeSingle(),
+        db.from('payments').select('*').eq('bill_id', id).order('created_at', { ascending: true }),
+    ])
+    if (!bill) return null
+    return { ...(bill as object), payments: payments ?? [] }
 }
 
 function paymentBadge(status: string): 'green' | 'gold' | 'red' | 'gray' {
@@ -47,7 +42,8 @@ interface BillItem {
     item_id: string; item_type: string; name: string;
     quantity: number; unit_price: number;
     gst_applicable: boolean; gst_rate: number;
-    line_subtotal: number; gst_amount: number; line_total: number;
+    line_subtotal?: number; gst_amount?: number; line_total?: number;
+    is_package?: boolean;
 }
 
 interface Payment {
@@ -60,8 +56,9 @@ interface Bill {
     subtotal: number; discount_type: string; discount_value: number;
     discount_amount: number; total_amount: number;
     payment_status: string; notes?: string;
+    is_cancelled: boolean; cancel_reason?: string | null; cancelled_at?: string | null;
     bill_items: BillItem[];
-    gst_breakdown?: Array<{ rate: number; taxable_amount: number; gst_amount: number }>;
+    gst_breakdown?: unknown;
     payments: Payment[];
     patients?: { full_name: string; uhid: string; phone: string; email?: string; date_of_birth?: string }
 }
@@ -70,18 +67,19 @@ interface PageProps { params: Promise<{ id: string }> }
 
 export default async function BillDetailPage({ params }: PageProps) {
     const { id } = await params
-    const [billRaw, settings] = await Promise.all([fetchBill(id), fetchSettings()])
+    const auth = await getStaffSession()
+    if (!auth) redirect('/auth/redirect')
+    const [billRaw, settings] = await Promise.all([loadBill(id), getClinicSettings()])
     if (!billRaw) notFound()
-    const bill = billRaw as Bill
-    const clinicName = settings?.clinic_name ?? "Dr. Shetty's Ayur Clinic"
-    const clinicAddress = settings?.address ?? 'Bangalore, Karnataka'
-    const clinicPhone = settings?.phone ?? ''
-    const gstin = settings?.gst_number ?? ''
+    const bill = billRaw as unknown as Bill
+    const clinicName = settings.clinic_name
+    const clinicAddress = settings.address ?? ''
+    const clinicPhone = settings.phone ?? ''
+    const gstin = settings.gst_number ?? ''
 
-    // Derive totals from payments
-    const totalPaid = (bill.payments ?? []).reduce((s: number, p: Payment) => s + Number(p.amount), 0)
-    const balance = Math.max(0, Number(bill.total_amount) - totalPaid)
-    const totalGst = (bill.gst_breakdown ?? []).reduce((s: number, g: { rate: number; taxable_amount: number; gst_amount: number }) => s + Number(g.gst_amount), 0)
+    const inv = invoiceView(bill, bill.payments ?? [])
+    const totalPaid = inv.paid
+    const balance = bill.is_cancelled ? 0 : inv.balance
 
     // Primary payment mode (last payment)
     const primaryPayment = bill.payments?.[bill.payments.length - 1]
@@ -98,14 +96,30 @@ export default async function BillDetailPage({ params }: PageProps) {
                     billId={id}
                     billNumber={bill.bill_number}
                     bill={bill}
-                    clinic={{ clinic_name: clinicName, address: clinicAddress, phone: clinicPhone, gst_number: gstin }}
+                    clinic={{
+                        clinic_name: clinicName, address: clinicAddress, phone: clinicPhone, gst_number: gstin,
+                        logo_url: settings.logo_url ?? undefined, invoice_footer: settings.invoice_footer,
+                        brand_primary_color: settings.brand_primary_color,
+                    }}
                     balance={balance}
+                    amountPaid={totalPaid}
                     paymentStatus={bill.payment_status}
+                    isCancelled={bill.is_cancelled}
+                    isDoctor={auth.profile.role === 'doctor'}
                 />
             </div>
 
+            {bill.is_cancelled && (
+                <div className="card mb-4 px-6 py-4 no-print" style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderLeft: '4px solid #C0392B' }}>
+                    <p className="font-semibold text-sm" style={{ color: '#991B1B' }}>This bill was cancelled</p>
+                    <p className="text-xs mt-0.5" style={{ color: '#B91C1C' }}>
+                        {bill.cancel_reason ?? 'No reason recorded'}{bill.cancelled_at ? ` · ${formatDate(bill.cancelled_at)}` : ''}
+                    </p>
+                </div>
+            )}
+
             {/* Outstanding payment banner */}
-            {(bill.payment_status === 'due' || bill.payment_status === 'partial') && (
+            {!bill.is_cancelled && (bill.payment_status === 'due' || bill.payment_status === 'partial') && (
                 <div
                     className="card mb-4 px-6 py-4 flex items-center justify-between no-print"
                     style={{
@@ -174,9 +188,13 @@ export default async function BillDetailPage({ params }: PageProps) {
                         </div>
                         <div className="text-right">
                             <div className="inline-flex flex-col items-end gap-1.5">
-                                <Badge variant={paymentBadge(bill.payment_status)}>
-                                    {bill.payment_status.charAt(0).toUpperCase() + bill.payment_status.slice(1)}
-                                </Badge>
+                                {bill.is_cancelled ? (
+                                    <Badge variant="red">Cancelled</Badge>
+                                ) : (
+                                    <Badge variant={paymentBadge(bill.payment_status)}>
+                                        {bill.payment_status.charAt(0).toUpperCase() + bill.payment_status.slice(1)}
+                                    </Badge>
+                                )}
                                 {primaryPayment && (
                                     <p className="text-xs" style={{ color: 'rgba(44,44,44,0.5)', fontFamily: 'var(--font-sans)' }}>
                                         Mode: {primaryPayment.payment_mode.toUpperCase()}
@@ -192,7 +210,7 @@ export default async function BillDetailPage({ params }: PageProps) {
                     <table className="w-full" style={{ borderCollapse: 'collapse' }}>
                         <thead>
                             <tr style={{ borderBottom: '2px solid var(--color-warm-200)' }}>
-                                {['#', 'Description', 'Qty', 'Rate (₹)', 'GST', 'Total (₹)'].map((h, i) => (
+                                {['#', 'Description', 'Qty', 'Rate (₹)', 'GST', 'Amount (₹)'].map((h, i) => (
                                     <th
                                         key={h}
                                         className={`py-2 text-xs font-semibold uppercase tracking-wider ${i === 5 ? 'text-right' : 'text-left'}`}
@@ -204,21 +222,20 @@ export default async function BillDetailPage({ params }: PageProps) {
                             </tr>
                         </thead>
                         <tbody>
-                            {(bill.bill_items ?? []).map((item, idx) => (
+                            {inv.rows.map((row, idx) => (
                                 <tr key={idx} style={{ borderBottom: '1px solid var(--color-warm-100)' }}>
                                     <td className="py-3 text-sm" style={{ color: 'rgba(44,44,44,0.4)', paddingRight: 12 }}>{idx + 1}</td>
                                     <td className="py-3" style={{ paddingRight: 12 }}>
-                                        <p className="text-sm font-medium" style={{ color: 'var(--color-charcoal)' }}>{item.name}</p>
-                                        <p className="text-xs capitalize" style={{ color: 'rgba(44,44,44,0.4)' }}>{item.item_type}</p>
+                                        <p className="text-sm font-medium" style={{ color: 'var(--color-charcoal)' }}>{row.name}</p>
+                                        <p className="text-xs capitalize" style={{ color: 'rgba(44,44,44,0.4)' }}>{row.type}</p>
                                     </td>
-                                    <td className="py-3 text-sm" style={{ color: 'rgba(44,44,44,0.7)', paddingRight: 12 }}>{item.quantity}</td>
-                                    <td className="py-3 text-sm" style={{ fontFamily: 'var(--font-mono)', paddingRight: 12 }}>₹{fmt(item.unit_price)}</td>
+                                    <td className="py-3 text-sm" style={{ color: 'rgba(44,44,44,0.7)', paddingRight: 12 }}>{row.qty}</td>
+                                    <td className="py-3 text-sm" style={{ fontFamily: 'var(--font-mono)', paddingRight: 12 }}>₹{fmt(row.rate)}</td>
                                     <td className="py-3 text-xs" style={{ color: 'rgba(44,44,44,0.5)', paddingRight: 12 }}>
-                                        {item.gst_applicable ? `${item.gst_rate}%` : 'Nil'}<br />
-                                        <span style={{ fontFamily: 'var(--font-mono)' }}>+₹{fmt(item.gst_amount)}</span>
+                                        {row.gstRate !== null ? `${row.gstRate}%` : 'Nil'}
                                     </td>
                                     <td className="py-3 text-sm font-semibold text-right" style={{ fontFamily: 'var(--font-mono)' }}>
-                                        ₹{fmt(item.line_total)}
+                                        ₹{fmt(row.amount)}
                                     </td>
                                 </tr>
                             ))}
@@ -230,23 +247,24 @@ export default async function BillDetailPage({ params }: PageProps) {
                 <div className="px-7 py-5 ml-auto" style={{ borderTop: '1px solid var(--color-warm-200)', background: 'var(--color-warm-50)' }}>
                     <div className="max-w-xs ml-auto space-y-2">
                         <div className="flex justify-between text-sm" style={{ color: 'rgba(44,44,44,0.6)' }}>
-                            <span>Subtotal</span><span style={{ fontFamily: 'var(--font-mono)' }}>₹{fmt(bill.subtotal)}</span>
+                            <span>Subtotal</span><span style={{ fontFamily: 'var(--font-mono)' }}>₹{fmt(inv.subtotal)}</span>
                         </div>
-                        {totalGst > 0 && (
-                            <div className="flex justify-between text-sm" style={{ color: 'rgba(44,44,44,0.6)' }}>
-                                <span>GST</span><span style={{ fontFamily: 'var(--font-mono)' }}>+₹{fmt(totalGst)}</span>
-                            </div>
-                        )}
-                        {bill.discount_amount > 0 && (
+                        {inv.discount > 0 && (
                             <div className="flex justify-between text-sm" style={{ color: '#C0392B' }}>
-                                <span>Discount</span><span style={{ fontFamily: 'var(--font-mono)' }}>-₹{fmt(bill.discount_amount)}</span>
+                                <span>{inv.discountLabel}</span><span style={{ fontFamily: 'var(--font-mono)' }}>-₹{fmt(inv.discount)}</span>
                             </div>
                         )}
+                        {inv.gstRows.map(g => (
+                            <div key={g.rate} className="flex justify-between text-xs" style={{ color: 'rgba(44,44,44,0.55)' }}>
+                                <span>GST {g.rate}% on ₹{fmt(g.taxable)} (CGST ₹{fmt(g.cgst)} + SGST ₹{fmt(g.sgst)})</span>
+                                <span style={{ fontFamily: 'var(--font-mono)' }}>+₹{fmt(g.gst)}</span>
+                            </div>
+                        ))}
                         <div className="flex justify-between font-bold text-lg pt-2" style={{ borderTop: '2px solid var(--color-warm-300)', color: 'var(--color-forest-700)' }}>
                             <span>Total</span><span style={{ fontFamily: 'var(--font-mono)' }}>₹{fmt(bill.total_amount)}</span>
                         </div>
                         <div className="flex justify-between text-sm" style={{ color: 'rgba(44,44,44,0.6)' }}>
-                            <span>Amount Paid</span><span style={{ fontFamily: 'var(--font-mono)' }}>₹{fmt(totalPaid)}</span>
+                            <span>Amount Paid{inv.refunded > 0 ? ' (net of refunds)' : ''}</span><span style={{ fontFamily: 'var(--font-mono)' }}>₹{fmt(totalPaid)}</span>
                         </div>
                         {balance > 0 && (
                             <div className="flex justify-between text-sm font-semibold" style={{ color: '#C0392B' }}>
@@ -274,8 +292,8 @@ export default async function BillDetailPage({ params }: PageProps) {
                                             <span className="text-xs" style={{ color: 'rgba(44,44,44,0.4)', fontFamily: 'var(--font-mono)' }}>#{p.reference_number}</span>
                                         )}
                                     </div>
-                                    <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-forest-700)' }}>
-                                        ₹{fmt(p.amount)}
+                                    <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', color: p.payment_type === 'refund' ? '#C0392B' : 'var(--color-forest-700)' }}>
+                                        {p.payment_type === 'refund' ? `Refund −₹${fmt(p.amount)}` : `₹${fmt(p.amount)}`}
                                     </span>
                                 </div>
                             ))}
@@ -294,7 +312,7 @@ export default async function BillDetailPage({ params }: PageProps) {
                 {/* Footer */}
                 <div className="px-7 py-4 text-center" style={{ borderTop: '1px solid var(--color-warm-200)', background: 'var(--color-warm-50)' }}>
                     <p className="text-xs" style={{ color: 'rgba(44,44,44,0.4)', fontFamily: 'var(--font-sans)' }}>
-                    Thank you for choosing {clinicName}. This is a computer-generated invoice.
+                    {settings.invoice_footer || `Thank you for choosing ${clinicName}. This is a computer-generated invoice.`}
                     </p>
                 </div>
             </div>

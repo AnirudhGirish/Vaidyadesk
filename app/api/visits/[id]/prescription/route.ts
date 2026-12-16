@@ -10,6 +10,7 @@ import {
 } from "@/lib/utils/response";
 import { prescriptionSchema } from "@/lib/validations/visit";
 import type { VisitPrescription } from "@/types/database";
+import { createAuditLog } from "@/lib/utils/audit";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -124,5 +125,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     );
   }
 
-  return successResponse(data as VisitPrescription);
+  const saved = data as VisitPrescription;
+  await createAuditLog(auth, "visit_prescriptions", saved.id, "update", null, saved as unknown as Record<string, unknown>);
+
+  return successResponse(saved);
 }

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { appOrigin } from '@/lib/server/origin'
 import { Plus, Receipt } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Badge } from '@/components/ui/Badge'
@@ -9,7 +10,7 @@ async function fetchBills(params: URLSearchParams) {
     const { cookies } = await import('next/headers')
     const cookieStore = await cookies()
     const cookieHeader = cookieStore.getAll().map(c => `${c.name}=${c.value}`).join('; ')
-    const base = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+    const base = await appOrigin()
     const res = await fetch(`${base}/api/bills?${params}`, {
         headers: { Cookie: cookieHeader }, cache: 'no-store',
     })
