@@ -2,29 +2,7 @@
 
 ## The big picture
 
-```mermaid
-flowchart TB
-  subgraph Browser
-    UI["React 19 screens<br/>app/(app)/*"]
-  end
-  subgraph Server["Next.js 16 server (Vercel or any Node host)"]
-    PX["proxy.ts<br/>session check · setup redirect · login rate limit"]
-    API["API routes app/api/*<br/>requireAuth → requireRole → Zod"]
-    AI["lib/ai<br/>redaction · rate limits · Gemini client"]
-  end
-  subgraph Supabase["Supabase (one project per clinic)"]
-    AUTH["Auth<br/>email/password · Google"]
-    DB[("Postgres 17<br/>RLS on every table<br/>money & stock functions<br/>append-only audit log")]
-    RT["Realtime<br/>queue updates"]
-    ST["Storage<br/>signatures"]
-  end
-  UI -->|"page requests"| PX --> API
-  UI -. "realtime subscription (RLS)" .-> DB
-  RT -. "live queue" .-> UI
-  API -->|"service role, after checks"| DB
-  API --> AI -->|"redacted prompts"| GEM["Google Gemini"]
-  UI --> AUTH
-```
+<p align="center"><img src="images/architecture.svg" alt="Architecture: the browser talks to the Next.js app, which checks every request and writes to the clinic's own Supabase project (Auth, Realtime, Postgres with row-level security, money functions and audit log); the optional Gemini assistant receives redacted text only" width="900" /></p>
 
 **One clinic, one deployment, one database.** There is no multi-tenancy: no `clinic_id` columns,
 no shared tables. This removes a whole class of data-leak bugs and lets each clinic own its data

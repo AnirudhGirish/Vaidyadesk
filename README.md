@@ -217,15 +217,7 @@ rate-limited and logged as counts and timings only, never text. See [AI assistan
 
 ## How it is built
 
-```mermaid
-flowchart LR
-  subgraph Clinic["Each clinic: its own copy"]
-    B["Browser<br/>(doctor, front desk)"] -- "pages, API calls" --> N["Next.js 16 app<br/>App Router + API routes"]
-    B -. "read-only, row-level security<br/>+ realtime queue" .-> S
-    N -- "checked writes<br/>(role + Zod)" --> S[("Supabase<br/>Postgres 17 · Auth · Storage")]
-    N -- "redacted text only" --> G["Gemini<br/>(optional)"]
-  end
-```
+<p align="center"><img src="docs/images/architecture.svg" alt="Architecture: the browser talks to the Next.js app, which checks every request and writes to the clinic's own Supabase project (Auth, Realtime, Postgres with row-level security, money functions and audit log); the optional Gemini assistant receives redacted text only" width="900" /></p>
 
 - **Next.js 16** (App Router) + **React 19** + **TypeScript** (strict), styled with **Tailwind CSS 4**.
 - **Supabase**: Postgres 17, Auth (email/password and Google), Realtime and Storage.
