@@ -95,6 +95,13 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
     const [fyStart, setFyStart] = useState(String(settings?.financial_year_start_month ?? 4))
     const [invoiceFooter, setInvoiceFooter] = useState(settings?.invoice_footer ?? '')
     const [aiEnabled, setAiEnabled] = useState(Boolean(settings?.ai_enabled))
+    // Whether the server has a Gemini key; null while unknown.
+    const [aiConfigured, setAiConfigured] = useState<boolean | null>(null)
+    useEffect(() => {
+        fetch('/api/ai/status').then(r => r.json())
+            .then(j => setAiConfigured(Boolean(j.success && j.data?.configured)))
+            .catch(() => setAiConfigured(null))
+    }, [])
     const [practiceType, setPracticeType] = useState<'general' | 'ayurveda' | 'dental'>(settings?.practice_type === 'ayurveda' || settings?.practice_type === 'dental' ? settings.practice_type : 'general')
 
     const [saving, setSaving] = useState(false)
@@ -480,6 +487,12 @@ export function SettingsClient({ settings, session }: { settings: ClinicSettings
                                     clinic&apos;s numbers. Clinical text is sent to Google Gemini for processing when a feature is used;
                                     patient names, phone numbers and IDs are not sent. Turn off to disable all AI features.
                                 </span>
+                                {aiConfigured === false && (
+                                    <span className="block text-xs mt-1.5 px-2.5 py-1.5 rounded-md" style={{ background: 'var(--color-warm-100)', color: 'rgba(44,44,44,0.75)' }}>
+                                        No AI key is set on the server, so AI stays off even when ticked. Add <code>GEMINI_API_KEY</code> to
+                                        the environment and redeploy to use it.
+                                    </span>
+                                )}
                             </span>
                         </label>
                     </div>

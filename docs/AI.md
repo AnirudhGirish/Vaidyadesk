@@ -70,7 +70,7 @@ set a budget alert on the Google Cloud project. Choose a different model with `G
 
 | Message | Meaning |
 |---|---|
-| No AI buttons at all | AI is switched off in Settings, or `GEMINI_API_KEY` is missing. |
+| No AI buttons at all | AI is switched off in Settings, or `GEMINI_API_KEY` is missing. Settings shows a note when no key is set. |
 | "The AI service is unavailable right now" | Google rejected or failed the request. Check the key, its quota and billing in Google AI Studio. `ai_usage_logs.error_code` shows the HTTP status (for example `http_402` or `http_429`). |
 | "The AI service took too long" | Google didn't answer within 25 seconds. Try again. |
 | "Too many AI requests" / "daily AI limit has been reached" | A rate limit above was reached. |
